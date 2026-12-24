@@ -132,6 +132,15 @@ class RecordingSettings(_Env):
     retention_days: float = Field(14, alias="REACHY_RECORD_RETENTION_DAYS", gt=0)
 
 
+class MemorySettings(_Env):
+    """人物メモリ（SQLite と keyring。#47）。ディレクトリは 0700、ファイルは 0600 で作る。"""
+
+    dir: str = Field("data/robot/memory", alias="REACHY_MEMORY_DIR")
+    max_embeddings: int = Field(
+        8, alias="PERSON_MAX_EMB", ge=1, description="1 人あたり保持する顔の埋め込みの上限"
+    )
+
+
 class FrontSettings(_Env):
     """ロボット側の設定すべて。``FrontSettings()`` で環境変数から読む。"""
 
@@ -142,6 +151,7 @@ class FrontSettings(_Env):
     server: ServerLinkSettings = Field(default_factory=lambda: ServerLinkSettings())  # pyright: ignore[reportCallIssue]
     clips: ClipsSettings = Field(default_factory=lambda: ClipsSettings())  # pyright: ignore[reportCallIssue]
     tracker: TrackerSettings = Field(default_factory=lambda: TrackerSettings())  # pyright: ignore[reportCallIssue]
+    memory: MemorySettings = Field(default_factory=lambda: MemorySettings())  # pyright: ignore[reportCallIssue]
     recording: RecordingSettings = Field(default_factory=lambda: RecordingSettings())  # pyright: ignore[reportCallIssue]
 
     def dump(self) -> dict[str, Any]:
@@ -157,6 +167,7 @@ __all__ = [
     "FrontSettings",
     "GateSettings",
     "GazeSettings",
+    "MemorySettings",
     "ProactiveSettings",
     "RecordingSettings",
     "ServerLinkSettings",

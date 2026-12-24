@@ -1,0 +1,282 @@
+"""人物メモリのストア（#47）。名前・事実・埋め込みは、人ごとのデータ鍵で暗号化して DB に入れる（設計書 §3.7）。
+
+- 暗号文の AAD は「テーブル名・行 ID・person_id」。別の行や別の人へ付け替えると開けない
+- データ鍵がない人（忘却した・keyring を失った）の分は、**開けない = 見えない**ものとして扱い、
+  例外にしない（呼び出し側は「知らない来訪者」として扱う）
+- 顔の埋め込みの行は ``link_tag`` で引く。person_id は書かない
+- 平文の名前・事実・埋め込みは、ログにも例外メッセージにも出さない
+"""
+
+from __future__ import annotations
+
+import secrets
+import sqlite3
+import struct
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from . import db
+from .crypto import CryptoError, Keyring, make_aad, seal, unseal
+
+ConsentState = Literal["unknown", "granted", "refused"]
+
+
+@dataclass(frozen=True)
+class Visit:
+    id: int
+    person_id: str
+    entered_at: float
+    left_at: float | None
+    greeted: bool
+
+
+def new_person_id() -> str:
+    return "p_" + secrets.token_hex(6)
+
+
+def pack_vector(vec: Sequence[float]) -> bytes:
+    return struct.pack(f"<{len(vec)}f", *vec)
+
+
+def unpack_vector(raw: bytes) -> tuple[float, ...]:
+    if len(raw) % 4:
+        raise CryptoError("埋め込みの長さが不正")
+    return struct.unpack(f"<{len(raw) // 4}f", raw)
+
+
+class MemoryStore:
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        keyring: Keyring,
+        persist_keyring: Callable[[Keyring], None] | None = None,
+    ) -> None:
+        self._conn = conn
+        self._ring = keyring
+        self._persist = persist_keyring
+        self._depth = 0
+        """新しい人のデータ鍵を作ったとき、DB に暗号文を書く**前**に keyring を保存する（落ちても読める）。"""
+
+    @classmethod
+    def open(
+        cls,
+        path: str | Path,
+        keyring: Keyring,
+        persist_keyring: Callable[[Keyring], None] | None = None,
+    ) -> MemoryStore:
+        conn = db.connect(path)
+        try:
+            db.migrate(conn)
+        except BaseException:
+            conn.close()
+            raise
+        return cls(conn, keyring, persist_keyring)
+
+    def close(self) -> None:
+        self._conn.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """まとめて 1 つのトランザクションにする（入れ子にできる。外側が失敗すれば全部戻る）。"""
+        if self._depth > 0:
+            self._depth += 1
+            try:
+                yield self._conn
+            finally:
+                self._depth -= 1
+            return
+        self._conn.execute("BEGIN IMMEDIATE")
+        self._depth = 1
+        try:
+            yield self._conn
+        except BaseException:
+            self._conn.execute("ROLLBACK")
+            raise
+        else:
+            self._conn.execute("COMMIT")
+        finally:
+            self._depth = 0
+
+    _tx = transaction
+
+    # ------------------------------------------------------------ 暗号
+
+    def _ensure_dek(self, person_id: str) -> None:
+        if not self._ring.has(person_id):
+            self._ring.dek(person_id, create=True)
+            if self._persist is not None:
+                self._persist(self._ring)
+
+    def _seal(self, person_id: str, table: str, row_id: int | str, data: bytes) -> bytes:
+        key = self._ring.dek(person_id)
+        assert key is not None, "_ensure_dek を先に呼ぶ"
+        return seal(key, data, make_aad(table, row_id, person_id))
+
+    def _open(
+        self, person_id: str, table: str, row_id: int | str, blob: bytes | None
+    ) -> bytes | None:
+        """開けなければ None（鍵がない・付け替えられた・壊れている）。"""
+        key = self._ring.dek(person_id)
+        if blob is None or key is None:
+            return None
+        try:
+            return unseal(key, blob, make_aad(table, row_id, person_id))
+        except CryptoError:
+            return None
+
+    # ------------------------------------------------------------ 人物
+
+    def create_person(
+        self, *, now: float, person_id: str | None = None, name: str | None = None
+    ) -> str:
+        pid = person_id or new_person_id()
+        if name:
+            self._ensure_dek(pid)
+        with self._tx() as c:
+            c.execute("INSERT INTO persons (id, created_at) VALUES (?, ?)", (pid, now))
+            if name:
+                c.execute(
+                    "UPDATE persons SET enc_name = ? WHERE id = ?",
+                    (self._seal(pid, "persons", pid, name.encode()), pid),
+                )
+        return pid
+
+    def has_person(self, person_id: str) -> bool:
+        return (
+            self._conn.execute("SELECT 1 FROM persons WHERE id = ?", (person_id,)).fetchone()
+            is not None
+        )
+
+    def person_ids(self) -> list[str]:
+        return [
+            r["id"] for r in self._conn.execute("SELECT id FROM persons ORDER BY created_at, id")
+        ]
+
+    def set_name(self, person_id: str, name: str) -> None:
+        name = name.strip()
+        if name:
+            self._ensure_dek(person_id)
+        with self._tx() as c:
+            c.execute(
+                "UPDATE persons SET enc_name = ? WHERE id = ?",
+                (
+                    self._seal(person_id, "persons", person_id, name.encode()) if name else None,
+                    person_id,
+                ),
+            )
+
+    def name(self, person_id: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT enc_name FROM persons WHERE id = ?", (person_id,)
+        ).fetchone()
+        raw = self._open(person_id, "persons", person_id, row["enc_name"]) if row else None
+        return raw.decode() if raw is not None else None
+
+    def consent(self, person_id: str) -> ConsentState | None:
+        row = self._conn.execute(
+            "SELECT consent_state FROM persons WHERE id = ?", (person_id,)
+        ).fetchone()
+        return row["consent_state"] if row else None
+
+    def set_consent(self, person_id: str, state: ConsentState) -> None:
+        with self._tx() as c:
+            c.execute("UPDATE persons SET consent_state = ? WHERE id = ?", (state, person_id))
+
+    # ------------------------------------------------------------ 顔の埋め込み
+
+    def add_embedding(
+        self,
+        person_id: str,
+        vec: Sequence[float],
+        *,
+        now: float,
+        quality: float | None = None,
+        max_n: int = 8,
+    ) -> bool:
+        """埋め込みを足す。上限 ``max_n`` 本に達していたら足さない（False）。"""
+        tag = self._ring.link_tag(person_id)
+        self._ensure_dek(person_id)
+        with self._tx() as c:
+            n = c.execute(
+                "SELECT COUNT(*) FROM face_embeddings WHERE link_tag = ?", (tag,)
+            ).fetchone()[0]
+            if n >= max_n:
+                return False
+            cur = c.execute(
+                "INSERT INTO face_embeddings (link_tag, enc_vec, quality, created_at) VALUES (?, x'', ?, ?)",
+                (tag, quality, now),
+            )
+            rid = int(cur.lastrowid or 0)
+            c.execute(
+                "UPDATE face_embeddings SET enc_vec = ? WHERE id = ?",
+                (self._seal(person_id, "face_embeddings", rid, pack_vector(vec)), rid),
+            )
+        return True
+
+    def embeddings(self, person_id: str) -> list[tuple[float, ...]]:
+        out: list[tuple[float, ...]] = []
+        rows = self._conn.execute(
+            "SELECT id, enc_vec FROM face_embeddings WHERE link_tag = ? ORDER BY id",
+            (self._ring.link_tag(person_id),),
+        )
+        for r in rows:
+            raw = self._open(person_id, "face_embeddings", r["id"], r["enc_vec"])
+            if raw is not None:
+                out.append(unpack_vector(raw))
+        return out
+
+    # ------------------------------------------------------------ 事実
+
+    def add_fact(self, person_id: str, text: str, *, now: float, source: str | None = None) -> bool:
+        """事実を足す。同じ文が既にあれば足さない（False）。"""
+        text = text.strip()
+        if not text or text in self.facts(person_id):
+            return False
+        self._ensure_dek(person_id)
+        with self._tx() as c:
+            cur = c.execute(
+                "INSERT INTO facts (person_id, enc_text, created_at, source) VALUES (?, x'', ?, ?)",
+                (person_id, now, source),
+            )
+            rid = int(cur.lastrowid or 0)
+            c.execute(
+                "UPDATE facts SET enc_text = ? WHERE id = ?",
+                (self._seal(person_id, "facts", rid, text.encode()), rid),
+            )
+        return True
+
+    def facts(self, person_id: str) -> list[str]:
+        out: list[str] = []
+        for r in self._conn.execute(
+            "SELECT id, enc_text FROM facts WHERE person_id = ? ORDER BY id", (person_id,)
+        ):
+            raw = self._open(person_id, "facts", r["id"], r["enc_text"])
+            if raw is not None:
+                out.append(raw.decode())
+        return out
+
+    # ------------------------------------------------------------ 来訪
+
+    def add_visit(self, person_id: str, entered_at: float, *, greeted: bool = False) -> int:
+        with self._tx() as c:
+            cur = c.execute(
+                "INSERT INTO visits (person_id, entered_at, greeted) VALUES (?, ?, ?)",
+                (person_id, entered_at, int(greeted)),
+            )
+        return int(cur.lastrowid or 0)
+
+    def visits(self, person_id: str) -> list[Visit]:
+        rows = self._conn.execute(
+            "SELECT id, person_id, entered_at, left_at, greeted FROM visits WHERE person_id = ? ORDER BY entered_at, id",
+            (person_id,),
+        )
+        return [
+            Visit(r["id"], r["person_id"], r["entered_at"], r["left_at"], bool(r["greeted"]))
+            for r in rows
+        ]
+
+
+__all__ = ["ConsentState", "MemoryStore", "Visit", "new_person_id", "pack_vector", "unpack_vector"]
