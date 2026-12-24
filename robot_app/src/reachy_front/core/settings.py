@@ -104,6 +104,26 @@ class ClipsSettings(_Env):
     dir: str = Field("data/robot/clips", alias="REACHY_CLIPS_DIR")
 
 
+class TrackerSettings(_Env):
+    """多人数の顔トラッカー（#41）。実機のカメラで調整するしきい値。"""
+
+    iou_min: float = Field(
+        0.3, alias="TRACK_IOU_MIN", ge=0, le=1, description="同じ顔とみなす最小の重なり（IoU）"
+    )
+    center_dist_max: float = Field(
+        0.6,
+        alias="TRACK_CENTER_DIST_MAX",
+        gt=0,
+        description="重なりが足りなくても、中心が顔の大きさの何倍以内なら同じ顔とみなすか",
+    )
+    min_hits: int = Field(
+        2, alias="TRACK_MIN_HITS", ge=1, description="何フレーム続けて映ったら、人として報告するか"
+    )
+    max_age_s: float = Field(
+        1.0, alias="TRACK_MAX_AGE_S", gt=0, description="映らなくなってから、同じ人として待つ秒数"
+    )
+
+
 class RecordingSettings(_Env):
     """セッションの記録（#37）。文字起こしが入るので、既定ではオフ。"""
 
@@ -121,6 +141,7 @@ class FrontSettings(_Env):
     gaze: GazeSettings = Field(default_factory=lambda: GazeSettings())  # pyright: ignore[reportCallIssue]
     server: ServerLinkSettings = Field(default_factory=lambda: ServerLinkSettings())  # pyright: ignore[reportCallIssue]
     clips: ClipsSettings = Field(default_factory=lambda: ClipsSettings())  # pyright: ignore[reportCallIssue]
+    tracker: TrackerSettings = Field(default_factory=lambda: TrackerSettings())  # pyright: ignore[reportCallIssue]
     recording: RecordingSettings = Field(default_factory=lambda: RecordingSettings())  # pyright: ignore[reportCallIssue]
 
     def dump(self) -> dict[str, Any]:
@@ -139,4 +160,5 @@ __all__ = [
     "ProactiveSettings",
     "RecordingSettings",
     "ServerLinkSettings",
+    "TrackerSettings",
 ]
