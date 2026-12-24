@@ -104,6 +104,14 @@ class ClipsSettings(_Env):
     dir: str = Field("data/robot/clips", alias="REACHY_CLIPS_DIR")
 
 
+class RecordingSettings(_Env):
+    """セッションの記録（#37）。文字起こしが入るので、既定ではオフ。"""
+
+    enabled: bool = Field(False, alias="REACHY_RECORD")
+    dir: str = Field("data/robot/sessions", alias="REACHY_RECORD_DIR")
+    retention_days: float = Field(14, alias="REACHY_RECORD_RETENTION_DAYS", gt=0)
+
+
 class FrontSettings(_Env):
     """ロボット側の設定すべて。``FrontSettings()`` で環境変数から読む。"""
 
@@ -113,6 +121,7 @@ class FrontSettings(_Env):
     gaze: GazeSettings = Field(default_factory=lambda: GazeSettings())  # pyright: ignore[reportCallIssue]
     server: ServerLinkSettings = Field(default_factory=lambda: ServerLinkSettings())  # pyright: ignore[reportCallIssue]
     clips: ClipsSettings = Field(default_factory=lambda: ClipsSettings())  # pyright: ignore[reportCallIssue]
+    recording: RecordingSettings = Field(default_factory=lambda: RecordingSettings())  # pyright: ignore[reportCallIssue]
 
     def dump(self) -> dict[str, Any]:
         """起動時のログ用。トークンは値を出さず、設定の有無だけ示す。"""
@@ -128,5 +137,6 @@ __all__ = [
     "GateSettings",
     "GazeSettings",
     "ProactiveSettings",
+    "RecordingSettings",
     "ServerLinkSettings",
 ]
