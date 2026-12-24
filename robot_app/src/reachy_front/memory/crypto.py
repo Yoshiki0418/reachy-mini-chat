@@ -128,6 +128,11 @@ class Keyring:
     def person_ids(self) -> list[str]:
         return sorted(self._deks)
 
+    def clear(self) -> None:
+        """全員のデータ鍵を捨て、``k_link`` も作り直す（全データの忘却）。"""
+        self._deks.clear()
+        self._k_link = secrets.token_bytes(KEY_BYTES)
+
     def _dump(self) -> bytes:
         return json.dumps(
             {
@@ -206,6 +211,23 @@ class KeyringFile:
             return None
 
 
+def load_or_create_half(path: str | Path) -> bytes:
+    """ロボットの鍵の片割れ（0600 のファイル）。なければ乱数で作る。バックアップしない。"""
+    p = Path(path)
+    if p.is_file():
+        data = p.read_bytes()
+        if len(data) < 16:
+            raise CryptoError("鍵の片割れのファイルが短すぎる")
+        return data
+    p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(half := secrets.token_bytes(KEY_BYTES))
+        f.flush()
+        os.fsync(f.fileno())
+    return half
+
+
 def _fsync_dir(path: Path) -> None:
     try:
         fd = os.open(path, os.O_RDONLY)
@@ -225,6 +247,7 @@ __all__ = [
     "KeyringError",
     "KeyringFile",
     "derive_master_key",
+    "load_or_create_half",
     "make_aad",
     "seal",
     "unseal",
