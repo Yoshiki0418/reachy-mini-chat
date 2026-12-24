@@ -48,6 +48,16 @@ def _vector(v: Any) -> list[float] | None:
     return None if any(x is None for x in out) else [x for x in out if x is not None]
 
 
+def _items(value: Any, report: MigrationReport) -> list[Any]:
+    """配列でなければ（文字列・数など）、その項目全体を壊れているものとして数え、空にする。"""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        report.skipped_invalid += 1
+        return []
+    return value  # pyright: ignore[reportUnknownVariableType]
+
+
 def migrate_people_json(
     path: str | Path, store: MemoryStore, *, max_embeddings: int = 8
 ) -> MigrationReport:
@@ -74,12 +84,14 @@ def migrate_people_json(
                 person_id=pid,
                 name=name if isinstance(name, str) and name.strip() else None,
             )
-            for fact in d.get("facts") or []:  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            facts = _items(d.get("facts"), part)  # pyright: ignore[reportUnknownMemberType]
+            embeddings = _items(d.get("embeddings"), part)  # pyright: ignore[reportUnknownMemberType]
+            for fact in facts:
                 if isinstance(fact, str) and store.add_fact(
                     pid, fact, now=created, source="people.json"
                 ):
                     part.facts += 1
-            for emb in d.get("embeddings") or []:  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            for emb in embeddings:
                 vec = _vector(emb)
                 if vec is None:
                     part.skipped_invalid += 1

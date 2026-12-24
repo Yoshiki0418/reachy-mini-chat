@@ -108,7 +108,13 @@ class MemoryStore:
         if not self._ring.has(person_id):
             self._ring.dek(person_id, create=True)
             if self._persist is not None:
-                self._persist(self._ring)
+                try:
+                    self._persist(self._ring)
+                except BaseException:
+                    self._ring.forget(
+                        person_id
+                    )  # 保存できなかった鍵を残さない（次は作り直して保存する）
+                    raise
 
     def _seal(self, person_id: str, table: str, row_id: int | str, data: bytes) -> bytes:
         key = self._ring.dek(person_id)

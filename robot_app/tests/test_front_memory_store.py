@@ -302,3 +302,37 @@ def test_memory_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(k, raising=False)
     s = FrontSettings().memory
     assert s.dir == "data/robot/memory" and s.max_embeddings == 8
+
+
+def test_failed_keyring_save_does_not_leave_an_unsaved_key(tmp_path: Path) -> None:
+    calls: list[bool] = []
+
+    def flaky(ring: Keyring) -> None:
+        calls.append(ring.has("p1"))
+        if len(calls) == 1:
+            raise OSError("disk")
+
+    s = MemoryStore.open(tmp_path / "memory.db", Keyring(), flaky)
+    with pytest.raises(OSError):
+        s.create_person(now=1.0, person_id="p1", name=NAME)
+    assert not s.has_person("p1")
+    s.create_person(now=1.0, person_id="p1", name=NAME)  # 再試行では、もう一度保存を試みる
+    assert len(calls) == 2 and s.name("p1") == NAME
+    s.close()
+
+
+def test_malformed_collection_fields_are_counted_and_do_not_abort(
+    store: MemoryStore, tmp_path: Path
+) -> None:
+    src = write_people(
+        tmp_path / "people.json",
+        [
+            {"id": "a", "name": "x", "facts": 5, "embeddings": "abc", "created": 1.0},
+            {"id": "b", "facts": "こんにちは", "embeddings": None, "created": 1.0},
+            LEGACY,
+        ],
+    )
+    rep = migrate_people_json(src, store)
+    assert rep.persons == 3 and rep.skipped_invalid == 3
+    assert store.facts("b") == []  # 文字列を 1 文字ずつの事実にしない
+    assert store.name("abc123def456") == NAME  # 後ろの正常な人も取り込まれる
