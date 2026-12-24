@@ -101,6 +101,17 @@ class FaceTracker:
 
     def update(self, boxes: list[Box], now: float) -> TrackerUpdate:
         """1 フレーム分の検出結果で更新する。"""
+        # 期限切れを先に片付ける（結び付けると last_seen が更新され、期限切れの人がよみがえるため）
+        lost: list[int] = []
+        fresh: list[_Track] = []
+        for t in self._tracks:
+            if now - t.last_seen > self._max_age:
+                if t.reported:
+                    lost.append(t.track_id)
+            else:
+                fresh.append(t)
+        self._tracks = fresh
+
         pairs: list[tuple[float, int, int]] = []  # (小さいほど良い, track, box)
         for ti, t in enumerate(self._tracks):
             for bi, b in enumerate(boxes):
@@ -126,15 +137,8 @@ class FaceTracker:
                 self._tracks.append(_Track(self._next_id, b, 1, now))
                 self._next_id += 1
 
-        lost: list[int] = []
-        alive: list[_Track] = []
-        for t in self._tracks:
-            confirmed = t.hits >= self._min_hits
-            if t.visible or (confirmed and now - t.last_seen <= self._max_age):
-                alive.append(t)
-            elif t.reported:
-                lost.append(t.track_id)
-        self._tracks = alive
+        # 映らなかった未確認のトラックは、黙って消す（猶予の間に待つのは、確認済みだけ）
+        self._tracks = [t for t in self._tracks if t.visible or t.hits >= self._min_hits]
 
         faces: list[TrackedFace] = []
         for t in self._tracks:

@@ -169,3 +169,19 @@ def test_tracker_settings_defaults_and_env(monkeypatch: pytest.MonkeyPatch) -> N
     assert (s.iou_min, s.min_hits, s.max_age_s) == (0.3, 2, 1.0)
     monkeypatch.setenv("TRACK_MIN_HITS", "4")
     assert FrontSettings().tracker.min_hits == 4
+
+
+def test_expired_track_is_not_revived_by_a_detection_on_the_same_update() -> None:
+    t = FaceTracker(min_hits=1, max_age_s=1.0)
+    tid = t.update([face(300)], 0.0).faces[0].track_id
+    assert t.update([], 0.99).lost == ()
+    u = t.update([face(300)], 1.01)  # 猶予（1.0 秒）が切れた直後に、同じ場所に顔が映る
+    assert u.lost == (tid,)
+    assert ids(u) != [tid]  # 期限切れの人の番号を、次の人に渡さない
+
+
+def test_long_gap_between_frames_also_expires_a_visible_track() -> None:
+    t = FaceTracker(min_hits=1, max_age_s=1.0)
+    tid = t.update([face(300)], 0.0).faces[0].track_id
+    u = t.update([face(300)], 5.0)  # 5 秒フレームが来なかった
+    assert u.lost == (tid,) and ids(u) != [tid]
