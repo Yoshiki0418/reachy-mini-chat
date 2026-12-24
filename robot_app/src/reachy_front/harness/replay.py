@@ -51,32 +51,54 @@ def split_decisions(
     return inputs, decisions
 
 
+Batches = Sequence[Sequence[Event]]
+
+
+def as_batches(events: Iterable[Event]) -> list[list[Event]]:
+    """1 件 1 バッチ（バッチの情報がない記録用）。"""
+    return [[e] for e in events]
+
+
 async def replay(
-    events: Sequence[Event],
+    events: Sequence[Event] | Batches,
     setup: Setup,
     *,
     decision_types: tuple[type[Event], ...] = DECISION_TYPES,
 ) -> list[Event]:
     """入力を流し直し、判断層が出した結果を返す。
 
-    ``setup(bus, clock)`` で、判断層（World など）をバスにつなぐ。時計は最初のイベントの時刻から
-    始め、各イベントの時刻まで進めてから流す。
+    ``events`` はイベントの列、または :func:`load_session_batches` のバッチの列。バッチの中は
+    **続けて発行してから**流し切る（ライブで、溜まったイベントを購読者がまとめて処理した状況を
+    再現する）。バッチの間では流し切る。``setup(bus, clock)`` で、判断層（World など）をバスに
+    つなぐ。時計は最初の時刻から始め、各バッチの最後のイベントの時刻まで進めてから流す。
     """
-    inputs, _ = split_decisions(events, decision_types)
+    batches = _normalize(events)
+    inputs = [e for b in batches for e in b if not isinstance(e, decision_types)]
     clock = ManualClock(inputs[0].ts or 0.0 if inputs else 0.0)
     bus = EventBus(clock)
     out: list[Event] = []
     setup(bus, clock)
     bus.subscribe(Event, _collector(out, decision_types), name="replay-out")
     try:
-        for e in inputs:
-            if e.ts is not None and e.ts > clock.now():
-                clock.advance(e.ts - clock.now())
-            bus.publish(e)
+        for batch in batches:
+            batch_inputs = [e for e in batch if not isinstance(e, decision_types)]
+            if not batch_inputs:
+                continue
+            last_ts = batch_inputs[-1].ts
+            if last_ts is not None and last_ts > clock.now():
+                clock.advance(last_ts - clock.now())
+            for e in batch_inputs:
+                bus.publish(e)
             await bus.drain()
     finally:
         await bus.close()
     return out
+
+
+def _normalize(events: Sequence[Event] | Batches) -> list[list[Event]]:
+    if events and isinstance(events[0], Event):
+        return as_batches(e for e in events if isinstance(e, Event))
+    return [[e for e in b if isinstance(e, Event)] for b in events if not isinstance(b, Event)]
 
 
 def _collector(out: list[Event], types: tuple[type[Event], ...]) -> Callable[[Event], None]:
@@ -105,13 +127,13 @@ def diff_decisions(recorded: Sequence[Event], replayed: Sequence[Event]) -> list
 
 
 async def check_replay(
-    events: Sequence[Event],
+    events: Sequence[Event] | Batches,
     setup: Setup,
     *,
     decision_types: tuple[type[Event], ...] = DECISION_TYPES,
 ) -> list[Difference]:
     """記録を再生して、記録された判断との差分を返す（空なら同じ判定）。"""
-    _, recorded = split_decisions(events, decision_types)
+    _, recorded = split_decisions((e for b in _normalize(events) for e in b), decision_types)
     replayed = await replay(events, setup, decision_types=decision_types)
     return diff_decisions(recorded, replayed)
 
@@ -119,6 +141,7 @@ async def check_replay(
 __all__ = [
     "DECISION_TYPES",
     "Difference",
+    "as_batches",
     "check_replay",
     "diff_decisions",
     "replay",

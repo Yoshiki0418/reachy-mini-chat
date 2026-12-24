@@ -15,6 +15,7 @@ from reachy_front.harness import (
     check_replay,
     diff_decisions,
     load_session,
+    load_session_batches,
     prune_sessions,
     replay,
 )
@@ -212,3 +213,44 @@ def test_load_session_survives_a_line_cut_inside_a_multibyte_character(tmp_path:
     p = tmp_path / "session-x.jsonl"
     p.write_bytes(good + b"\n" + cut)
     assert len(load_session(p)) == 1
+
+
+async def test_replay_keeps_events_published_together_together(tmp_path: Path) -> None:
+    """SpeechEnded と EyeContactChanged(off) が続けて届くと、ライブでは World が両方を畳み込んでから
+    判断層が走る（= ignore）。再生が 1 件ずつ流し切ると respond になってしまう。"""
+    clock = ManualClock(100.0)
+    bus = EventBus(clock)
+    make_decider()(bus, clock)
+    rec = SessionRecorder(tmp_path)
+    path = rec.start(bus)
+    assert path is not None
+    for ts, e in (
+        (101.0, ev.PersonEntered(track_id=1)),
+        (101.5, ev.EyeContactChanged(track_id=1, active=True)),
+    ):
+        clock.advance(ts - clock.now())
+        bus.publish(e)
+        await bus.drain()
+    clock.advance(3.0)
+    bus.publish(ev.SpeechEnded(utt_id="u1", duration_s=1.0))  # 続けて発行する（drain しない）
+    bus.publish(ev.EyeContactChanged(track_id=1, active=False))
+    await bus.drain()
+    rec.stop()
+    await bus.close()
+
+    batches = load_session_batches(path)
+    decisions = [e for b in batches for e in b if isinstance(e, ev.FloorDecided)]
+    assert [d.decision for d in decisions] == ["ignore"]  # ライブの判定
+    assert [type(e).__name__ for e in batches[2]][:2] == ["SpeechEnded", "EyeContactChanged"]
+
+    assert await check_replay(batches, make_decider()) == []
+    # バッチの情報を捨てて 1 件ずつ流すと、判定がずれる（バッチを残す理由）
+    flat = [e for b in batches for e in b]
+    assert [d.kind for d in await check_replay(flat, make_decider())] == ["changed"]
+
+
+def test_load_session_batches_reads_plain_event_lines_as_single_batches(tmp_path: Path) -> None:
+    a = ev.PersonPassedBy(track_id=1).model_dump_json()
+    p = tmp_path / "session-x.jsonl"
+    p.write_text(f"{a}\n{a}\n", encoding="utf-8")
+    assert [len(b) for b in load_session_batches(p)] == [1, 1]

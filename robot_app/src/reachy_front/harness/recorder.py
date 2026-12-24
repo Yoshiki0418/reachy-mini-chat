@@ -1,6 +1,10 @@
 """全イベントを JSONL に記録する（#37）。実機で起きたことを、あとでオフラインで再現するため。
 
-- 1 回の起動 = 1 ファイル ``session-YYYYmmdd-HHMMSS.jsonl``。1 行 1 イベント（:func:`dump_event`）
+- 1 回の起動 = 1 ファイル ``session-YYYYmmdd-HHMMSS.jsonl``。1 行 1 イベント
+  ``{"batch": n, "event": {...}}``（イベントは :func:`dump_event` と同じ形）
+- ``batch`` は「event loop が一度も他の仕事に移らずに続けて届いたイベント」の番号。ライブでは、
+  購読者は溜まったイベントをまとめて処理するので、判断層が見る状況は、この単位で決まる。
+  再生が同じ順で状況を作れるよう、境目を残す
 - 記録には**発話の文字起こしが含まれる**ので、既定では**オフ**（``REACHY_RECORD=1`` で有効）。
   音声そのもの・顔の画像・顔の特徴量は、イベントに載らないので記録されない
 - 保持期限: 起動時に、期限を過ぎたファイルを消す。書き込みに失敗してもロボットは止めず、記録だけやめる
@@ -8,7 +12,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -58,6 +64,8 @@ class SessionRecorder:
         self._bus: EventBus | None = None
         self.path: Path | None = None
         self.count = 0
+        self._batch = 0
+        self._batch_open = False
 
     def start(self, bus: EventBus) -> Path | None:
         """記録を始める（動いている event loop の中で）。始められなければ None。"""
@@ -84,13 +92,21 @@ class SessionRecorder:
     def _on_event(self, event: Event) -> None:
         if self._file is None:
             return
+        if not self._batch_open:
+            # この呼び出しの間は、loop が他の仕事に移っていない。call_soon が走れば次のバッチ
+            self._batch += 1
+            self._batch_open = True
+            asyncio.get_running_loop().call_soon(self._close_batch)
         try:
-            self._file.write(dump_event(event) + "\n")
+            self._file.write(f'{{"batch": {self._batch}, "event": {dump_event(event)}}}\n')
             self._file.flush()
             self.count += 1
         except OSError:
             log.warning("記録の書き込みに失敗。以降の記録をやめる", exc_info=True)
             self._close_file()
+
+    def _close_batch(self) -> None:
+        self._batch_open = False
 
     def _close_file(self) -> None:
         f, self._file = self._file, None
@@ -106,18 +122,45 @@ class SessionRecorder:
         self._close_file()
 
 
-def load_session(path: str | Path) -> list[Event]:
-    """記録を読む。壊れた行（電源断で途切れた末尾など）は、警告を出して飛ばす。"""
-    events: list[Event] = []
+def load_session_batches(path: str | Path) -> list[list[Event]]:
+    """記録を、バッチ（続けて届いたイベントのまとまり）ごとに読む。
+
+    壊れた行（電源断で途切れた末尾など）は、警告を出して飛ばす。バッチ番号のない行（イベントだけの
+    行）は、1 件で 1 バッチとして読む。
+    """
+    batches: list[list[Event]] = []
+    last: object = None
     with Path(path).open(encoding="utf-8", errors="replace") as f:
         for lineno, line in enumerate(f, 1):
             if not line.strip():
                 continue
             try:
-                events.append(load_event(line))
+                obj = json.loads(line)
+                if isinstance(obj, dict) and "event" in obj and "batch" in obj:  # pyright: ignore[reportUnknownArgumentType]
+                    event = load_event(json.dumps(obj["event"]))  # pyright: ignore[reportUnknownArgumentType]
+                    batch = obj["batch"]  # pyright: ignore[reportUnknownVariableType]
+                else:
+                    event, batch = load_event(line), object()
             except ValueError:
                 log.warning("%s:%d を読めないので飛ばす", Path(path).name, lineno)
-    return events
+                continue
+            if batches and batch == last:
+                batches[-1].append(event)
+            else:
+                batches.append([event])
+            last = batch
+    return batches
 
 
-__all__ = ["SESSION_GLOB", "SessionRecorder", "load_session", "prune_sessions"]
+def load_session(path: str | Path) -> list[Event]:
+    """記録を、イベントの列として読む（バッチの境目は捨てる）。"""
+    return [e for batch in load_session_batches(path) for e in batch]
+
+
+__all__ = [
+    "SESSION_GLOB",
+    "SessionRecorder",
+    "load_session",
+    "load_session_batches",
+    "prune_sessions",
+]
