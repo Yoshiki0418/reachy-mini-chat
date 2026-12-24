@@ -203,3 +203,12 @@ def test_recording_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.enabled is False and s.retention_days == 14
     monkeypatch.setenv("REACHY_RECORD", "1")
     assert FrontSettings().recording.enabled is True
+
+
+def test_load_session_survives_a_line_cut_inside_a_multibyte_character(tmp_path: Path) -> None:
+    good = ev.PersonPassedBy(track_id=1).model_dump_json().encode()
+    torn = ev.TranscriptReceived(utt_id="u", text="こんにちは").model_dump_json().encode()
+    cut = torn[: torn.index("ち".encode()) + 1]  # 「ち」の 3 バイトのうち 1 バイトで途切れる
+    p = tmp_path / "session-x.jsonl"
+    p.write_bytes(good + b"\n" + cut)
+    assert len(load_session(p)) == 1

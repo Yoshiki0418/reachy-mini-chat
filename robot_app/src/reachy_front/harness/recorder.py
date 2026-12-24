@@ -109,7 +109,7 @@ class SessionRecorder:
 def load_session(path: str | Path) -> list[Event]:
     """記録を読む。壊れた行（電源断で途切れた末尾など）は、警告を出して飛ばす。"""
     events: list[Event] = []
-    with Path(path).open(encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8", errors="replace") as f:
         for lineno, line in enumerate(f, 1):
             if not line.strip():
                 continue
