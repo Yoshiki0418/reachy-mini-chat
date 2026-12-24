@@ -41,10 +41,19 @@ def _num(v: Any) -> float | None:
     return float(v)
 
 
+FLOAT32_MAX = 3.4028234663852886e38
+
+
+def _float32(v: Any) -> float | None:
+    """埋め込みは float32 で保存する。float32 に収まらない値は不正として扱う。"""
+    x = _num(v)
+    return x if x is not None and abs(x) <= FLOAT32_MAX else None
+
+
 def _vector(v: Any) -> list[float] | None:
     if not isinstance(v, list) or not v:
         return None
-    out = [_num(x) for x in v]  # pyright: ignore[reportUnknownVariableType]
+    out = [_float32(x) for x in v]  # pyright: ignore[reportUnknownVariableType]
     return None if any(x is None for x in out) else [x for x in out if x is not None]
 
 

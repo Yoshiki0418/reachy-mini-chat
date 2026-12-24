@@ -336,3 +336,15 @@ def test_malformed_collection_fields_are_counted_and_do_not_abort(
     assert rep.persons == 3 and rep.skipped_invalid == 3
     assert store.facts("b") == []  # 文字列を 1 文字ずつの事実にしない
     assert store.name("abc123def456") == NAME  # 後ろの正常な人も取り込まれる
+
+
+def test_embedding_values_that_do_not_fit_float32_are_skipped_not_fatal(
+    store: MemoryStore, tmp_path: Path
+) -> None:
+    src = write_people(
+        tmp_path / "people.json",
+        [{"id": "big", "embeddings": [[1e100], VEC], "created": 1.0}, LEGACY],
+    )
+    rep = migrate_people_json(src, store)
+    assert rep.persons == 2 and rep.embeddings == 1 + 2 and rep.skipped_invalid == 1
+    assert store.embeddings("big") == [tuple(VEC)]
