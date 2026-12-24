@@ -348,3 +348,29 @@ def test_embedding_values_that_do_not_fit_float32_are_skipped_not_fatal(
     rep = migrate_people_json(src, store)
     assert rep.persons == 2 and rep.embeddings == 1 + 2 and rep.skipped_invalid == 1
     assert store.embeddings("big") == [tuple(VEC)]
+
+
+class _FailCommitOnce:
+    """COMMIT を 1 回だけ失敗させる接続（他の接続が読んでいて busy になった状況の代わり）。"""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._c = conn
+        self.failed = False
+
+    def execute(self, sql: str, *args: object) -> sqlite3.Cursor:
+        if sql == "COMMIT" and not self.failed:
+            self.failed = True
+            raise sqlite3.OperationalError("database is locked")
+        return self._c.execute(sql, *args)  # type: ignore[arg-type]
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._c, name)
+
+
+def test_failed_commit_is_rolled_back_and_the_store_stays_usable(store: MemoryStore) -> None:
+    store._conn = _FailCommitOnce(store._conn)  # type: ignore[assignment]  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(sqlite3.OperationalError):
+        store.create_person(now=1.0, person_id="p1")
+    assert not store.has_person("p1")
+    store.create_person(now=1.0, person_id="p2")  # 以降の書き込みが「トランザクション内」で落ちない
+    assert store.has_person("p2")

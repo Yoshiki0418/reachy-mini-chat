@@ -92,11 +92,12 @@ class MemoryStore:
         self._depth = 1
         try:
             yield self._conn
-        except BaseException:
-            self._conn.execute("ROLLBACK")
-            raise
-        else:
             self._conn.execute("COMMIT")
+        except BaseException:
+            # COMMIT が失敗（他の接続が読んでいて busy など）しても、開いたままにしない
+            if self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
+            raise
         finally:
             self._depth = 0
 
