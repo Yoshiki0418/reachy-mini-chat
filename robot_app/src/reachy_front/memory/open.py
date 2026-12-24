@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from .crypto import Keyring, KeyringFile, derive_master_key, load_or_create_half
+from .crypto import CryptoError, Keyring, KeyringFile, derive_master_key, load_or_create_half
 from .store import MemoryStore
 
 log = logging.getLogger(__name__)
@@ -28,7 +28,11 @@ def open_memory(directory: str | Path, server_half: bytes | None) -> MemoryStore
     if server_half is None:
         log.warning("鍵の片割れがそろわないので、人物データを開かない")
         return None
-    master = derive_master_key(load_or_create_half(d / ROBOT_HALF_NAME), server_half)
+    try:
+        master = derive_master_key(load_or_create_half(d / ROBOT_HALF_NAME), server_half)
+    except (CryptoError, OSError):
+        log.warning("ロボットの鍵の片割れを読めない。人物データを開かない")
+        return None  # keyring には触らない
     kf = KeyringFile(d / KEYRING_NAME)
     if kf.exists():
         ring = kf.try_load(master)

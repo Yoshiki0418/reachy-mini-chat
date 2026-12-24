@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from reachy_front.memory.crypto import KeyringFile, derive_master_key
+from reachy_front.memory.crypto import Keyring, KeyringFile, derive_master_key
 from reachy_front.memory.open import DB_NAME, KEYRING_NAME, ROBOT_HALF_NAME, open_memory
 from reachy_front.memory.store import MemoryStore
 
@@ -231,3 +231,47 @@ def test_db_file_contains_no_plaintext_after_everything(tmp_path: Path) -> None:
     assert NAME.encode() not in raw and FACT.encode() not in raw
     with sqlite3.connect(tmp_path / DB_NAME) as c:  # SQL で読んでも暗号文だけ
         assert c.execute("SELECT enc_name FROM persons").fetchone()[0] != NAME.encode()
+
+
+def test_retrying_a_failed_forget_saves_the_key_removal_again(tmp_path: Path) -> None:
+    kf = KeyringFile(tmp_path / "keyring.bin")
+    master = b"M" * 32
+    ring = Keyring()
+    fail = {"on": False}
+
+    def persist(r: Keyring) -> None:
+        if fail["on"]:
+            raise OSError("disk")
+        kf.save(r, master)
+
+    s = MemoryStore.open(tmp_path / "memory.db", ring, persist)
+    fill(s, "p1")
+    fail["on"] = True
+    with pytest.raises(OSError):
+        s.forget_person("p1")
+    assert s.has_person("p1")  # 保存できなかったので、行も消していない
+    assert kf.load(master).has("p1")  # ディスクにはまだ鍵がある
+    fail["on"] = False
+    assert s.forget_person("p1")  # 再試行
+    assert not kf.load(master).has("p1")  # ディスクからも鍵が消えている
+    assert not s.has_person("p1")
+    s.close()
+
+
+def test_truncated_robot_half_does_not_abort_startup_or_touch_the_keyring(tmp_path: Path) -> None:
+    s = open_memory(tmp_path, SERVER)
+    assert s is not None
+    fill(s, "p1")
+    s.close()
+    before = (tmp_path / KEYRING_NAME).read_bytes()
+    (tmp_path / ROBOT_HALF_NAME).write_bytes(b"short")  # 作る途中で落ちた
+    assert open_memory(tmp_path, SERVER) is None
+    assert (tmp_path / KEYRING_NAME).read_bytes() == before
+
+
+def test_robot_half_is_created_atomically_without_leftovers(tmp_path: Path) -> None:
+    from reachy_front.memory.crypto import load_or_create_half
+
+    h = load_or_create_half(tmp_path / "robot.key")
+    assert len(h) == 32 and load_or_create_half(tmp_path / "robot.key") == h
+    assert [p.name for p in tmp_path.iterdir()] == ["robot.key"]

@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -212,20 +213,34 @@ class KeyringFile:
 
 
 def load_or_create_half(path: str | Path) -> bytes:
-    """ロボットの鍵の片割れ（0600 のファイル）。なければ乱数で作る。バックアップしない。"""
+    """ロボットの鍵の片割れ（0600 のファイル）。なければ乱数で作る。バックアップしない。
+
+    作るときは、一時ファイルに書いてから、名前を付ける（途中で落ちても、中途半端なファイルを残さない）。
+    """
     p = Path(path)
     if p.is_file():
-        data = p.read_bytes()
-        if len(data) < 16:
-            raise CryptoError("鍵の片割れのファイルが短すぎる")
-        return data
+        return _read_half(p)
     p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(half := secrets.token_bytes(KEY_BYTES))
-        f.flush()
-        os.fsync(f.fileno())
-    return half
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=p.name + ".")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(secrets.token_bytes(KEY_BYTES))
+            f.flush()
+            os.fsync(f.fileno())
+        with contextlib.suppress(FileExistsError):
+            os.link(tmp, p)  # すでにあれば（同時に作られた）上書きせず、そちらを読む
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    _fsync_dir(p.parent)
+    return _read_half(p)
+
+
+def _read_half(p: Path) -> bytes:
+    data = p.read_bytes()
+    if len(data) < 16:
+        raise CryptoError("鍵の片割れのファイルが短すぎる")
+    return data
 
 
 def _fsync_dir(path: Path) -> None:

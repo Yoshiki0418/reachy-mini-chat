@@ -288,7 +288,9 @@ class MemoryStore:
         行を消す（``secure_delete``）。もう一度呼べば、残りを片付ける。
         """
         had_key = self._ring.forget(person_id)
-        if had_key and self._persist is not None:
+        if self._persist is not None:
+            # 鍵がもうメモリになくても必ず保存する（前回、保存に失敗していたら、ディスクにはまだ鍵がある）。
+            # 保存できなければ、行を消さずに例外にする（成功したように見せない）
             self._persist(self._ring)
         tag = self._ring.link_tag(person_id)
         with self._tx() as c:
