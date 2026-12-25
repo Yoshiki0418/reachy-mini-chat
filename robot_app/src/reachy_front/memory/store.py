@@ -334,6 +334,40 @@ class MemoryStore:
             )
         return int(cur.lastrowid or 0)
 
+    def last_visit(self, person_id: str) -> Visit | None:
+        row = self._conn.execute(
+            "SELECT id, person_id, entered_at, left_at, greeted FROM visits WHERE person_id = ? "
+            "ORDER BY entered_at DESC, id DESC LIMIT 1",
+            (person_id,),
+        ).fetchone()
+        return (
+            Visit(
+                row["id"], row["person_id"], row["entered_at"], row["left_at"], bool(row["greeted"])
+            )
+            if row
+            else None
+        )
+
+    def end_visit(self, visit_id: int, left_at: float) -> None:
+        with self._tx() as c:
+            c.execute("UPDATE visits SET left_at = ? WHERE id = ?", (left_at, visit_id))
+
+    def reopen_visit(self, visit_id: int) -> None:
+        """退出を取り消す（再入室で、同じ来訪の続きにする）。"""
+        with self._tx() as c:
+            c.execute("UPDATE visits SET left_at = NULL WHERE id = ?", (visit_id,))
+
+    def mark_greeted(self, visit_id: int) -> None:
+        with self._tx() as c:
+            c.execute("UPDATE visits SET greeted = 1 WHERE id = ?", (visit_id,))
+
+    def close_open_visits(self) -> int:
+        """退出が記録されていない来訪（落ちたときの残り）を閉じる。退出時刻は分からないので入室時刻にする。"""
+        with self._tx() as c:
+            return c.execute(
+                "UPDATE visits SET left_at = entered_at WHERE left_at IS NULL"
+            ).rowcount
+
     def visits(self, person_id: str) -> list[Visit]:
         rows = self._conn.execute(
             "SELECT id, person_id, entered_at, left_at, greeted FROM visits WHERE person_id = ? ORDER BY entered_at, id",
