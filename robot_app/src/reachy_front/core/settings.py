@@ -13,6 +13,8 @@ from typing import Any
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from ..memory.familiarity import FamiliaritySettings
+
 
 class _Env(BaseSettings):
     """接頭辞なし・名前は各フィールドの別名（旧実装の環境変数名）。"""
@@ -145,6 +147,20 @@ class MemorySettings(_Env):
         ge=0,
         description="この秒数以内の再入室は、同じ来訪の続きとして数える",
     )
+    fam_daily_window_days: int = Field(7, alias="FAM_DAILY_WINDOW_DAYS", ge=1)
+    fam_daily_min_days: int = Field(5, alias="FAM_DAILY_MIN_DAYS", ge=1)
+    fam_regular_window_days: int = Field(30, alias="FAM_REGULAR_WINDOW_DAYS", ge=1)
+    fam_regular_min_visits: int = Field(4, alias="FAM_REGULAR_MIN_VISITS", ge=1)
+    fam_long_absence_days: int = Field(14, alias="FAM_LONG_ABSENCE_DAYS", ge=1)
+
+    def familiarity(self) -> FamiliaritySettings:
+        return FamiliaritySettings(
+            self.fam_daily_window_days,
+            self.fam_daily_min_days,
+            self.fam_regular_window_days,
+            self.fam_regular_min_visits,
+            self.fam_long_absence_days,
+        )
 
 
 class FrontSettings(_Env):
