@@ -204,6 +204,8 @@ class MemoryStore:
         max_n: int = 8,
     ) -> bool:
         """埋め込みを足す。上限 ``max_n`` 本に達していたら足さない（False）。"""
+        if self.consent(person_id) == "refused":
+            return False  # 「覚えないで」と言われた人の顔は保存しない
         tag = self._ring.link_tag(person_id)
         self._ensure_dek(person_id)
         with self._tx() as c:
@@ -240,7 +242,7 @@ class MemoryStore:
     def add_fact(self, person_id: str, text: str, *, now: float, source: str | None = None) -> bool:
         """事実を足す。同じ文が既にあれば足さない（False）。"""
         text = text.strip()
-        if not text or text in self.facts(person_id):
+        if not text or self.consent(person_id) == "refused" or text in self.facts(person_id):
             return False
         self._ensure_dek(person_id)
         with self._tx() as c:
@@ -264,6 +266,63 @@ class MemoryStore:
             if raw is not None:
                 out.append(raw.decode())
         return out
+
+    def gallery(self) -> dict[str, list[tuple[float, ...]]]:
+        """顔の同定に使う、person_id → 埋め込みの一覧（起動時に 1 回、メモリ上だけに置く）。
+
+        データ鍵がない人・開けない埋め込みは含まれない（その人は「知らない来訪者」になる）。
+        """
+        out: dict[str, list[tuple[float, ...]]] = {}
+        for pid in self.person_ids():
+            vecs = self.embeddings(pid)
+            if vecs:
+                out[pid] = vecs
+        return out
+
+    # ------------------------------------------------------------ 忘却・自動削除
+
+    def forget_person(self, person_id: str) -> bool:
+        """その人のデータをすべて忘れる（暗号消去）。何かを消したら True。
+
+        先に keyring からデータ鍵を除いて保存する（途中で落ちても、読める状態に戻らない）。そのあと
+        行を消す（``secure_delete``）。もう一度呼べば、残りを片付ける。
+        """
+        had_key = self._ring.forget(person_id)
+        if self._persist is not None:
+            # 鍵がもうメモリになくても必ず保存する（前回、保存に失敗していたら、ディスクにはまだ鍵がある）。
+            # 保存できなければ、行を消さずに例外にする（成功したように見せない）
+            self._persist(self._ring)
+        tag = self._ring.link_tag(person_id)
+        with self._tx() as c:
+            n = c.execute("DELETE FROM face_embeddings WHERE link_tag = ?", (tag,)).rowcount
+            n += c.execute(
+                "DELETE FROM persons WHERE id = ?", (person_id,)
+            ).rowcount  # 来訪・事実・要約も連鎖
+        return had_key or n > 0
+
+    def forget_all(self) -> None:
+        """ロボットの全データを消す（``forget_me``）。鍵も全員分捨て、``k_link`` も作り直す。"""
+        self._ring.clear()
+        if self._persist is not None:
+            self._persist(self._ring)
+        with self._tx() as c:
+            for table in ("face_embeddings", "episodes", "facts", "visits", "persons"):
+                c.execute(f"DELETE FROM {table}")
+
+    def purge_unnamed(self, *, now: float, older_than_s: float) -> list[str]:
+        """名前がなく、最後の来訪（来訪がなければ登録）から ``older_than_s`` 秒を過ぎた人を忘れる。"""
+        rows = self._conn.execute(
+            """
+            SELECT p.id FROM persons p
+            WHERE p.enc_name IS NULL
+              AND MAX(p.created_at, COALESCE((SELECT MAX(v.entered_at) FROM visits v WHERE v.person_id = p.id), 0)) < ?
+            """,
+            (now - older_than_s,),
+        ).fetchall()
+        ids = [r["id"] for r in rows]
+        for pid in ids:
+            self.forget_person(pid)
+        return ids
 
     # ------------------------------------------------------------ 来訪
 

@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -128,6 +129,11 @@ class Keyring:
     def person_ids(self) -> list[str]:
         return sorted(self._deks)
 
+    def clear(self) -> None:
+        """全員のデータ鍵を捨て、``k_link`` も作り直す（全データの忘却）。"""
+        self._deks.clear()
+        self._k_link = secrets.token_bytes(KEY_BYTES)
+
     def _dump(self) -> bytes:
         return json.dumps(
             {
@@ -206,6 +212,37 @@ class KeyringFile:
             return None
 
 
+def load_or_create_half(path: str | Path) -> bytes:
+    """ロボットの鍵の片割れ（0600 のファイル）。なければ乱数で作る。バックアップしない。
+
+    作るときは、一時ファイルに書いてから、名前を付ける（途中で落ちても、中途半端なファイルを残さない）。
+    """
+    p = Path(path)
+    if p.is_file():
+        return _read_half(p)
+    p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=p.name + ".")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(secrets.token_bytes(KEY_BYTES))
+            f.flush()
+            os.fsync(f.fileno())
+        with contextlib.suppress(FileExistsError):
+            os.link(tmp, p)  # すでにあれば（同時に作られた）上書きせず、そちらを読む
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    _fsync_dir(p.parent)
+    return _read_half(p)
+
+
+def _read_half(p: Path) -> bytes:
+    data = p.read_bytes()
+    if len(data) < 16:
+        raise CryptoError("鍵の片割れのファイルが短すぎる")
+    return data
+
+
 def _fsync_dir(path: Path) -> None:
     try:
         fd = os.open(path, os.O_RDONLY)
@@ -225,6 +262,7 @@ __all__ = [
     "KeyringError",
     "KeyringFile",
     "derive_master_key",
+    "load_or_create_half",
     "make_aad",
     "seal",
     "unseal",
