@@ -139,6 +139,12 @@ class MemorySettings(_Env):
     max_embeddings: int = Field(
         8, alias="PERSON_MAX_EMB", ge=1, description="1 人あたり保持する顔の埋め込みの上限"
     )
+    visit_reentry_s: float = Field(
+        600,
+        alias="REACHY_VISIT_REENTRY_S",
+        ge=0,
+        description="この秒数以内の再入室は、同じ来訪の続きとして数える",
+    )
 
 
 class FrontSettings(_Env):
