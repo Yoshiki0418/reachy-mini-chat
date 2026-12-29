@@ -171,9 +171,13 @@ class MemoryOpHandler:
         if not s.has_person(op.person_id):
             return "rejected", "unknown_person"
         if op.op == "forget":
-            if self._on_forgotten is not None:
-                self._on_forgotten(op.person_id)  # 先に約束してから消す（落ちても送り直せる）
-            s.forget_person(op.person_id)
+            try:
+                if self._on_forgotten is not None:
+                    self._on_forgotten(op.person_id)  # 先に約束してから消す（落ちても送り直せる）
+                s.forget_person(op.person_id)
+            except OSError:
+                log.exception("forget を適用できなかった")
+                return "rejected", "storage_error"  # 約束を保存できなければ消さない
             return "applied", None
         if s.consent(op.person_id) == "refused":
             return "rejected", "consent_refused"

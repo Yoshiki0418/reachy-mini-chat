@@ -261,3 +261,33 @@ async def test_contract_person_forget_reaches_server_after_reconnect(bus, store,
     assert outbox.pending() == []
     await pm.close()
     await client.close()
+
+
+def test_outbox_rolls_back_when_saving_fails(tmp_path, monkeypatch):
+    o = ForgetOutbox(tmp_path / "o.json")
+    o.add(["a"])
+
+    def boom() -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(o, "_save", boom)
+    with pytest.raises(OSError):
+        o.add(["b"])
+    assert o.pending() == ["a"]  # 保存されていない b を持ち続けない
+    monkeypatch.undo()
+    o.add(["b"])  # 再試行で、今度は保存される
+    assert ForgetOutbox(tmp_path / "o.json").pending() == ["a", "b"]
+
+
+def test_forget_is_not_applied_when_the_promise_cannot_be_saved(store, tmp_path, monkeypatch):
+    pm, outbox = make(store, tmp_path, Sender())
+
+    def boom() -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(outbox, "_save", boom)
+    h = MemoryOpHandler(store, on_forgotten=pm.on_forgotten)
+    ack = h.apply(MemoryOp(op_id="o1", person_id="named", op="forget"))
+    assert (ack.result, ack.reason) == ("rejected", "storage_error")
+    assert store.has_person("named")  # 消していない
+    assert outbox.pending() == []

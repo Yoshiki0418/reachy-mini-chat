@@ -50,14 +50,23 @@ class ForgetOutbox:
         return list(self._ids)
 
     def add(self, ids: Iterable[str]) -> None:
-        before = len(self._ids)
+        before = dict(self._ids)
         self._ids.update(dict.fromkeys(ids))
-        if len(self._ids) != before:
-            self._save()
+        if len(self._ids) != len(before):
+            self._commit(before)
 
     def done(self, person_id: str) -> None:
+        before = dict(self._ids)
         if self._ids.pop(person_id, 0) != 0:
+            self._commit(before)
+
+    def _commit(self, before: dict[str, None]) -> None:
+        """保存できなければメモリも元に戻す（保存されていない約束を、あるものとして扱わない）。"""
+        try:
             self._save()
+        except BaseException:
+            self._ids = before
+            raise
 
     def _save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
