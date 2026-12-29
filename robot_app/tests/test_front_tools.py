@@ -113,7 +113,9 @@ def test_recall_does_not_reveal_facts_or_summaries(store, t):
     assert "卒論" not in str(t.recall_person("アリス"))
 
 
-@pytest.mark.parametrize("q", ["アリスさん", " アリス ", "ｱﾘｽ", "BOB", "bob君", "Bobちゃん"])
+@pytest.mark.parametrize(
+    "q", ["アリスさん", " アリス ", "ｱﾘｽ", "BOB", "bob君", "Bobちゃん", "Bob-san", "bob san"]
+)
 def test_recall_matches_loosely(store, t, q):
     assert t.recall_person(q)["found"] is True  # type: ignore[index]
 
@@ -213,3 +215,13 @@ async def test_contract_tool_results_over_the_link(bus, store, t):
     assert res[1].result["found"] is True  # type: ignore[index]
     assert [r.error for r in res[2:]] == ["bad_args", "unknown_tool"]
     await client.close()
+
+
+def test_latin_names_ending_like_honorifics_are_kept(store, t):
+    store.create_person(now=0.0, person_id="susan", name="Susan")
+    store.create_person(now=0.0, person_id="su", name="Su")
+    assert normalize_name("Susan") == "susan" and normalize_name("Hasan") == "hasan"
+    assert t.recall_person("Susan")["name"] == "Susan"  # type: ignore[index]
+    assert t.recall_person("Susanさん")["name"] == "Susan"  # type: ignore[index]
+    assert t.recall_person("Su")["name"] == "Su"  # type: ignore[index]
+    assert t.recall_person("Susan-san")["name"] == "Susan"  # type: ignore[index]

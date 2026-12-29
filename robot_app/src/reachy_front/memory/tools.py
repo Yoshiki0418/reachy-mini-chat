@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 import unicodedata
 from collections.abc import Callable
@@ -22,14 +23,18 @@ from .store import MemoryStore, Visit
 
 log = logging.getLogger(__name__)
 
-_HONORIFICS = ("さん", "くん", "君", "ちゃん", "先輩", "先生", "san", "kun", "chan")
+_JA_HONORIFICS = ("さん", "くん", "君", "ちゃん", "先輩", "先生")
+_LATIN_HONORIFIC = re.compile(
+    r"[\s\-_.]+(?:san|kun|chan)$"
+)  # Susan や Hasan を削らないよう区切りを要求
 NAME_MAX = 32
 MAX_PEOPLE = 20
 
 
 def normalize_name(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).strip().casefold()
-    for h in _HONORIFICS:
+    t = _LATIN_HONORIFIC.sub("", t)
+    for h in _JA_HONORIFICS:
         if t.endswith(h) and len(t) > len(h):
             return t[: -len(h)].strip()
     return t
