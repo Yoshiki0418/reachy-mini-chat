@@ -17,6 +17,7 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "pytest-cov>=6.0",
+    "pyyaml>=6.0",  # シナリオ評価（harness/scenarios.py）
 ]
 
 [tool.uv.sources]
