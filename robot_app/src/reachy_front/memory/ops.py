@@ -67,7 +67,7 @@ _SENSITIVE_WORDS = (
     "年収", "給料", "借金", "住所", "電話番号", "本籍", "国籍", "被差別",
 )  # fmt: skip
 _SECRETS = (
-    re.compile(r"\d[\d\- ]{6,}\d"),  # 長い数字列（電話・カード・番号類）
+    re.compile(r"\d[\d\- ()]{6,}\d"),  # 長い数字列（電話・カード・番号類。括弧つきの区切りも）
     re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),  # メールアドレス
     re.compile(r"https?://", re.I),
 )
@@ -106,8 +106,11 @@ _DATE = re.compile(  # 暦の日付（年 1900〜2099、月日が妥当で、前
 
 
 def _has_secret(text: str) -> bool:
-    text = _DATE.sub(" ", unicodedata.normalize("NFKC", text))  # 全角の連絡先も同じに見る
-    return any(p.search(text) for p in _SECRETS)
+    text = unicodedata.normalize("NFKC", text)  # 全角の連絡先も同じに見る
+    # メール・URL は日付を除く前に見る（2027-01-15@example.com のような名前を見逃さない）
+    if _SECRETS[1].search(text) or _SECRETS[2].search(text):
+        return True
+    return bool(_SECRETS[0].search(_DATE.sub(" ", text)))
 
 
 def validate_fact(value: str) -> tuple[str | None, Reason | None]:

@@ -267,3 +267,15 @@ def test_date_does_not_hide_a_phone_number():
 def test_phone_numbers_that_look_like_dates_are_blocked(v):
     assert validate_fact(v) == (None, "sensitive")
     assert validate_episode(v) == (None, "sensitive")
+
+
+def test_email_with_date_like_local_part_is_blocked():
+    v = "連絡先は 2027-01-15@example.com"
+    assert validate_fact(v) == (None, "sensitive")
+    assert validate_episode(v) == (None, "sensitive")
+
+
+@pytest.mark.parametrize("v", ["連絡先は090(1234)5678", "連絡先は（０３）１２３４－５６７８"])
+def test_phone_numbers_with_parentheses_are_blocked(v):
+    assert validate_fact(v) == (None, "sensitive")
+    assert validate_episode(v) == (None, "sensitive")
