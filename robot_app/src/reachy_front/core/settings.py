@@ -147,6 +147,12 @@ class MemorySettings(_Env):
         ge=0,
         description="この秒数以内の再入室は、同じ来訪の続きとして数える",
     )
+    unnamed_retention_days: float = Field(
+        30,
+        alias="REACHY_UNNAMED_RETENTION_DAYS",
+        gt=0,
+        description="名前のない人物を、最後の来訪からこの日数で自動削除する",
+    )
     fam_daily_window_days: int = Field(7, alias="FAM_DAILY_WINDOW_DAYS", ge=1)
     fam_daily_min_days: int = Field(5, alias="FAM_DAILY_MIN_DAYS", ge=1)
     fam_regular_window_days: int = Field(30, alias="FAM_REGULAR_WINDOW_DAYS", ge=1)
