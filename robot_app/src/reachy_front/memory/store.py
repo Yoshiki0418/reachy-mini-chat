@@ -20,6 +20,7 @@ from typing import Literal
 
 from . import db
 from .crypto import CryptoError, Keyring, make_aad, seal, unseal
+from .facts import plan_add
 
 ConsentState = Literal["unknown", "granted", "refused"]
 
@@ -239,13 +240,31 @@ class MemoryStore:
 
     # ------------------------------------------------------------ 事実
 
-    def add_fact(self, person_id: str, text: str, *, now: float, source: str | None = None) -> bool:
-        """事実を足す。同じ文が既にあれば足さない（False）。"""
+    def add_fact(
+        self,
+        person_id: str,
+        text: str,
+        *,
+        now: float,
+        source: str | None = None,
+        max_n: int = 30,
+    ) -> bool:
+        """事実を足す。同じ内容が既にあれば足さない（False）。
+
+        詳しくなった文・値が変わった文は古い行を置き換える（:func:`plan_add`）。1 人あたり ``max_n`` 件を
+        超えたら、最後に使った（なければ作った）のが古いものから捨てる。
+        """
         text = text.strip()
-        if not text or self.consent(person_id) == "refused" or text in self.facts(person_id):
+        if not text or self.consent(person_id) == "refused":
+            return False
+        existing = self._facts_with_ids(person_id)
+        plan = plan_add(text, existing)
+        if plan.skip:
             return False
         self._ensure_dek(person_id)
         with self._tx() as c:
+            for fid in plan.replace_ids:
+                c.execute("DELETE FROM facts WHERE id = ?", (fid,))
             cur = c.execute(
                 "INSERT INTO facts (person_id, enc_text, created_at, source) VALUES (?, x'', ?, ?)",
                 (person_id, now, source),
@@ -255,7 +274,40 @@ class MemoryStore:
                 "UPDATE facts SET enc_text = ? WHERE id = ?",
                 (self._seal(person_id, "facts", rid, text.encode()), rid),
             )
+            excess = len(existing) - len(plan.replace_ids) + 1 - max_n
+            if excess > 0:
+                c.execute(
+                    "DELETE FROM facts WHERE id IN (SELECT id FROM facts WHERE person_id = ? AND id != ? "
+                    "ORDER BY COALESCE(last_used_at, created_at), id LIMIT ?)",
+                    (person_id, rid, excess),
+                )
         return True
+
+    def _facts_with_ids(self, person_id: str) -> list[tuple[int, str]]:
+        out: list[tuple[int, str]] = []
+        for r in self._conn.execute(
+            "SELECT id, enc_text FROM facts WHERE person_id = ? ORDER BY id", (person_id,)
+        ):
+            raw = self._open(person_id, "facts", r["id"], r["enc_text"])
+            if raw is not None:
+                out.append((r["id"], raw.decode()))
+        return out
+
+    def touch_facts(
+        self, person_id: str, texts: Sequence[str], *, now: float, min_gap_s: float = 3600
+    ) -> None:
+        """会話に使った事実の ``last_used_at`` を更新する（毎ターンの書き込みを避け、``min_gap_s`` 以内は更新しない）。"""
+        wanted = set(texts)
+        if not wanted:
+            return
+        with self._tx() as c:
+            for fid, text in self._facts_with_ids(person_id):
+                if text in wanted:
+                    c.execute(
+                        "UPDATE facts SET last_used_at = ? WHERE id = ? "
+                        "AND (last_used_at IS NULL OR last_used_at < ?)",
+                        (now, fid, now - min_gap_s),
+                    )
 
     def facts(self, person_id: str) -> list[str]:
         out: list[str] = []

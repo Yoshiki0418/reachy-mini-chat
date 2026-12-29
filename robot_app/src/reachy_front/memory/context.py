@@ -51,6 +51,8 @@ def build_context(
     first_today = (today[0].id == current.id) if current and today else not today
     situation = situation.model_copy(update={"first_visitor_today": first_today})
     name = store.name(person_id)
+    facts = store.recent_facts(person_id, max_facts)
+    store.touch_facts(person_id, facts, now=now)  # 使った事実は新しいまま残す
     profile = PersonProfile(
         id=person_id,
         name=name[:32] if name else None,
@@ -58,7 +60,7 @@ def build_context(
         visit_count=fam.visits_total,
         streak_days=fam.streak_days,
         days_absent=fam.days_absent,
-        facts=[f[:200] for f in store.recent_facts(person_id, max_facts)],
+        facts=[f[:200] for f in facts],
         last_summary=(store.last_summary(person_id) or "")[:1000] or None,
     )
     return TurnContext(person=profile, situation=situation)

@@ -147,6 +147,9 @@ class MemorySettings(_Env):
         ge=0,
         description="この秒数以内の再入室は、同じ来訪の続きとして数える",
     )
+    max_facts: int = Field(
+        30, alias="REACHY_FACT_MAX", ge=1, description="1 人あたり覚えておく事実の上限"
+    )
     unnamed_retention_days: float = Field(
         30,
         alias="REACHY_UNNAMED_RETENTION_DAYS",
