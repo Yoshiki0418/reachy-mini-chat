@@ -154,4 +154,6 @@ def test_numeric_separators_are_kept():
 def test_negation_change_is_a_correction_not_a_duplicate():
     assert plan_add("猫を飼っています", [(1, "猫を飼っていません")]) == Plan(replace_ids=[1])
     assert plan_add("猫を飼っていません", [(1, "猫を飼っています")]) == Plan(replace_ids=[1])
-    assert plan_add("猫を飼っている", [(1, "猫を飼っています")]) == Plan(skip=True)
+    assert plan_add("猫を飼っています。", [(1, "猫を飼っている")]) == Plan(
+        skip=True
+    )  # 否定の違いがなければ従来どおり
