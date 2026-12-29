@@ -19,14 +19,15 @@ SINGLE_VALUED = (
     "血液型", "担当", "職業",
 )  # fmt: skip
 _KEY = re.compile(rf"^({'|'.join(SINGLE_VALUED)})(?:は|が|:)(.+)$")
-_PUNCT = re.compile(r"[\s。、，．,.!！?？・~〜…「」『』()（）\"'`]+")
+_PUNCT = re.compile(r"[\s。、，．!！?？・~〜…「」『』()（）\"'`]+")
+_STRAY_SEP = re.compile(r"[.,](?!\d)|(?<!\d)[.,]")  # 数字の間の小数点・桁区切りは残す
 _ENDING = re.compile(r"(?:です|ます|だよ|だね|だ|よ|ね)+$")
 MIN_CONTAIN = 6  # 包含で同じ話題と見る最小の長さ（短い語での誤判定を避ける）
 
 
 def normalize_fact(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).casefold()
-    t = _PUNCT.sub("", t)
+    t = _STRAY_SEP.sub("", _PUNCT.sub("", t))
     return _ENDING.sub("", t) or t
 
 
@@ -42,12 +43,14 @@ def plan_add(new: str, existing: Sequence[tuple[int, str]]) -> Plan:
     replace: list[int] = []
     for fid, old in existing:
         o = normalize_fact(old)
+        ok = _KEY.match(o)
+        if nk and ok and nk.group(1) == ok.group(1):  # 同じ項目は、値だけで比べる（包含で見ない）
+            if nk.group(2) == ok.group(2):
+                return Plan(skip=True)
+            replace.append(fid)
+            continue
         if o == n or (len(n) >= MIN_CONTAIN and n in o):
             return Plan(skip=True)
         if len(o) >= MIN_CONTAIN and o in n:
-            replace.append(fid)
-            continue
-        ok = _KEY.match(o)
-        if nk and ok and nk.group(1) == ok.group(1) and nk.group(2) != ok.group(2):
             replace.append(fid)
     return Plan(replace_ids=replace)

@@ -136,3 +136,16 @@ def test_ops_handler_respects_the_cap_and_reports_duplicates(store):
 
 def test_default_cap_is_30():
     assert MemorySettings().max_facts == 30  # pyright: ignore[reportCallIssue]
+
+
+def test_single_valued_correction_wins_over_containment():
+    assert plan_add("好きな色は青", [(1, "好きな色は青緑")]) == Plan(replace_ids=[1])
+    assert plan_add("好きな色は青緑", [(1, "好きな色は青")]) == Plan(replace_ids=[1])
+    assert plan_add("好きな色は青です", [(1, "好きな色は青")]) == Plan(skip=True)
+
+
+def test_numeric_separators_are_kept():
+    assert normalize_fact("毎朝1.5km走る") != normalize_fact("毎朝15km走る")
+    assert plan_add("毎朝15km走る", [(1, "毎朝1.5km走る")]) == Plan()
+    assert normalize_fact("1,000円") != normalize_fact("1000円")
+    assert normalize_fact("犬が好き.") == normalize_fact("犬が好き")  # 文の句点は無視
