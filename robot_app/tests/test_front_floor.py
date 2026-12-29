@@ -166,3 +166,10 @@ async def test_manager_without_gaze_info_does_not_respond_to_a_remark(bus):
     bus.publish(ev.TranscriptReceived(utt_id="u2", text="あー疲れた"))
     await settle(bus)
     assert [e.decision for e in got if isinstance(e, ev.FloorDecided)] == ["ignore"]
+
+
+def test_gone_speaker_does_not_borrow_a_bystanders_gaze():
+    w = world(person(2, gazing_for=2))  # 話者 1 はもういない
+    out = decide(w, Utterance("これ見て", speaker_track_id=1))
+    assert out.decision == "ignore"
+    assert "speaker_gone" in out.reasons and "gazing" not in out.reasons

@@ -67,9 +67,13 @@ def decide(
     elif utt.eye_contact_ratio >= f.eye_ratio_weak:
         add(1.5, "partial_eye_contact")
     gazing = world.gazing(now, min_s=g.eye_s)
-    speaker = world.track(utt.speaker_track_id) if utt.speaker_track_id is not None else None
-    if speaker is not None:
-        if speaker in gazing:
+    if utt.speaker_track_id is not None:
+        speaker = world.track(utt.speaker_track_id)
+        if speaker is None:
+            reasons.append(
+                "speaker_gone"
+            )  # 話者が去った。ほかの人の視線を、その発話の宛先の根拠にしない
+        elif speaker in gazing:
             add(2.0, "speaker_gazing")
         elif gazing:
             reasons.append("other_gazing")  # 見ているのは話者ではない人（点は足さない）
