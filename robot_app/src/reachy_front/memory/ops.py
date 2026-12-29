@@ -100,7 +100,9 @@ def validate_name(value: str) -> tuple[str | None, Reason | None]:
     return name, None
 
 
-_DATE = re.compile(r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}")  # 暦の日付は番号ではない
+_DATE = re.compile(  # 暦の日付（年 1900〜2099、月日が妥当で、前後に数字や区切りが続かない）は番号ではない
+    r"(?<![\d\-/.])(?:19|20)\d{2}([-/.])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])(?![\d\-/.]*\d)"
+)
 
 
 def _has_secret(text: str) -> bool:

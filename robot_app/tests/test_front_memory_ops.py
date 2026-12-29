@@ -259,3 +259,11 @@ def test_calendar_dates_are_not_secrets(v):
 
 def test_date_does_not_hide_a_phone_number():
     assert validate_fact("2027-01-15 に 090-1234-5678 へ")[1] == "sensitive"
+
+
+@pytest.mark.parametrize(
+    "v", ["連絡先は0120-12-3456", "連絡先は0570-00-0000", "番号 2027-13-45-6789"]
+)
+def test_phone_numbers_that_look_like_dates_are_blocked(v):
+    assert validate_fact(v) == (None, "sensitive")
+    assert validate_episode(v) == (None, "sensitive")
