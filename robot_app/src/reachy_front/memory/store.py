@@ -378,5 +378,61 @@ class MemoryStore:
             for r in rows
         ]
 
+    def recent_facts(self, person_id: str, limit: int) -> list[str]:
+        """新しい順（最後に使った時刻、なければ作成時刻）に、最大 limit 件。"""
+        out: list[str] = []
+        rows = self._conn.execute(
+            "SELECT id, enc_text FROM facts WHERE person_id = ? "
+            "ORDER BY COALESCE(last_used_at, created_at) DESC, id DESC",
+            (person_id,),
+        )
+        for r in rows:
+            if len(out) >= limit:
+                break
+            raw = self._open(person_id, "facts", r["id"], r["enc_text"])
+            if raw is not None:
+                out.append(raw.decode())
+        return out
+
+    # ------------------------------------------------------------ 会話の要約
+
+    def add_episode(self, person_id: str, date: str, summary: str) -> None:
+        summary = summary.strip()
+        if not summary or self.consent(person_id) == "refused":
+            return
+        self._ensure_dek(person_id)
+        with self._tx() as c:
+            cur = c.execute(
+                "INSERT INTO episodes (person_id, date, enc_summary) VALUES (?, ?, x'')",
+                (person_id, date),
+            )
+            rid = int(cur.lastrowid or 0)
+            c.execute(
+                "UPDATE episodes SET enc_summary = ? WHERE id = ?",
+                (self._seal(person_id, "episodes", rid, summary.encode()), rid),
+            )
+
+    def last_summary(self, person_id: str) -> str | None:
+        for r in self._conn.execute(
+            "SELECT id, enc_summary FROM episodes WHERE person_id = ? ORDER BY date DESC, id DESC",
+            (person_id,),
+        ):
+            raw = self._open(person_id, "episodes", r["id"], r["enc_summary"])
+            if raw is not None:
+                return raw.decode()
+        return None
+
+    def visits_since(self, since: float) -> list[Visit]:
+        """全員の来訪のうち、入室が since 以降のもの（入室順）。"""
+        rows = self._conn.execute(
+            "SELECT id, person_id, entered_at, left_at, greeted FROM visits "
+            "WHERE entered_at >= ? ORDER BY entered_at, id",
+            (since,),
+        )
+        return [
+            Visit(r["id"], r["person_id"], r["entered_at"], r["left_at"], bool(r["greeted"]))
+            for r in rows
+        ]
+
 
 __all__ = ["ConsentState", "MemoryStore", "Visit", "new_person_id", "pack_vector", "unpack_vector"]
