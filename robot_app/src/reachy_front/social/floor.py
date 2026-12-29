@@ -84,8 +84,11 @@ def decide(
     conv = world.conversation
     if conv.last_robot_question is not None and now - conv.last_robot_question <= f.follow_up_s:
         add(3.0, "follow_up_question")
-    elif conv.last_turn_ended is not None and now - conv.last_turn_ended <= f.recent_turn_s:
-        add(1.5, "recent_turn")
+    else:
+        # 「ロボットの話が終わった」のは、サーバーの応答が終わった時刻ではなく、再生が終わった時刻
+        ended = [t for t in (world.robot.last_spoke_end, conv.last_turn_ended) if t is not None]
+        if ended and now - max(ended) <= f.recent_turn_s:
+            add(1.5, "recent_turn")
 
     # 人数（事前確率）
     n = world.people_count

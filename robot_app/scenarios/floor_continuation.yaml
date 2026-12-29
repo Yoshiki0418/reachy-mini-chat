@@ -60,3 +60,12 @@ description: 顔が見えない状態の声（後ろの人など）。名前も�
 world: {}
 utterance: {text: "ちょっと休憩しよう", eye_contact_ratio: 0.0}
 expect: {decision: ignore, reasons: [no_face]}
+---
+name: reply-right-after-long-playback
+description: サーバーの応答は 20 秒前に終わったが、音声の再生がいま終わった。直後のつぶやきは会話の続き
+world:
+  people: [{track: 1}]
+  robot: {spoke_end_ago: 1.5}
+  conversation: {last_turn_end_ago: 20}
+utterance: {text: "まあいっか", eye_contact_ratio: 0.0}
+expect: {decision: backchannel, reasons: [recent_turn]}

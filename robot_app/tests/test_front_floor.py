@@ -13,7 +13,7 @@ from reachy_front.core.events import Event
 from reachy_front.core.settings import FloorSettings
 from reachy_front.social.floor import FloorManager, decide
 from reachy_front.social.types import FloorOutcome, Utterance
-from reachy_front.world import ConversationState, TrackState, World, WorldState
+from reachy_front.world import ConversationState, RobotState, TrackState, World, WorldState
 
 NOW = 100.0
 
@@ -173,3 +173,21 @@ def test_gone_speaker_does_not_borrow_a_bystanders_gaze():
     out = decide(w, Utterance("これ見て", speaker_track_id=1))
     assert out.decision == "ignore"
     assert "speaker_gone" in out.reasons and "gazing" not in out.reasons
+
+
+def test_recent_turn_is_anchored_to_the_end_of_playback():
+    # サーバーの応答は 20 秒前に終わったが、音声の再生はたったいま終わった
+    w = WorldState(
+        ts=NOW,
+        tracks=(person(1),),
+        conversation=ConversationState(last_turn_ended=NOW - 20),
+        robot=RobotState(last_spoke_end=NOW - 1),
+    )
+    assert "recent_turn" in decide(w, Utterance("まあいっか")).reasons
+    old = WorldState(
+        ts=NOW,
+        tracks=(person(1),),
+        conversation=ConversationState(last_turn_ended=NOW - 20),
+        robot=RobotState(last_spoke_end=NOW - 19),
+    )
+    assert "recent_turn" not in decide(old, Utterance("まあいっか")).reasons
