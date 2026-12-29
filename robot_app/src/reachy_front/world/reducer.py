@@ -78,12 +78,18 @@ def reduce(state: WorldState, event: Event) -> WorldState:
         case ev.ProactiveDecided():
             return _conv(state, last_proactive=ts, last_proactive_person_id=event.person_id)
         case ev.SentenceReceived():
+            is_question = event.text.rstrip().endswith(_QUESTION_MARKS)
+            conv = state.conversation
             return _conv(
                 state,
                 active_turn_id=event.turn_id,
-                last_robot_question=(
-                    ts if event.text.rstrip().endswith(_QUESTION_MARKS) else _KEEP
+                last_robot_question=ts if is_question else _KEEP,
+                question_turn_id=(
+                    event.turn_id
+                    if is_question
+                    else (None if conv.question_turn_id == event.turn_id else _KEEP)
                 ),
+                last_question_spoken_end=None if is_question else _KEEP,
             )
         case ev.TurnEnded():
             if state.conversation.active_turn_id != event.turn_id:
@@ -92,13 +98,17 @@ def reduce(state: WorldState, event: Event) -> WorldState:
         case ev.RobotSpeechStarted():
             return _robot(state, speaking=True, speaking_turn_id=event.turn_id, speaking_since=ts)
         case ev.RobotSpeechEnded():
-            return _robot(
+            state = _robot(
                 state,
                 speaking=False,
                 speaking_turn_id=None,
                 speaking_since=None,
                 last_spoke_end=ts,
             )
+            q = state.conversation.question_turn_id
+            if q is not None and event.turn_id == q:
+                state = _conv(state, last_question_spoken_end=ts)
+            return state
         case ev.BargeIn():
             return _robot(state, last_barge_in=ts)
         case ev.ServerConnectionChanged():

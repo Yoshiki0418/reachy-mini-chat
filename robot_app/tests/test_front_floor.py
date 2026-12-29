@@ -194,22 +194,27 @@ def test_recent_turn_is_anchored_to_the_end_of_playback():
 
 
 def test_question_window_starts_after_the_question_is_spoken():
-    # 質問の文は 20 秒前に届いたが、再生は 1 秒前に終わった
+    # 質問の文は 20 秒前に届いたが、その質問の再生は 1 秒前に終わった
     w = WorldState(
         ts=NOW,
         tracks=(person(1),),
-        conversation=ConversationState(last_robot_question=NOW - 20),
+        conversation=ConversationState(
+            last_robot_question=NOW - 20, last_question_spoken_end=NOW - 1
+        ),
         robot=RobotState(last_spoke_end=NOW - 1),
     )
     out = decide(w, Utterance("はい"))
     assert out.decision == "respond" and "follow_up_question" in out.reasons
 
 
-def test_old_question_is_not_revived_by_a_later_unrelated_playback():
+def test_unrelated_playback_does_not_revive_an_old_question():
+    # 質問は 10 秒前に届き、再生は 7 秒前に終わった。そのあとの別の発話が 1 秒前に終わった
     w = WorldState(
-        ts=NOW,
+        ts=NOW + 20,
         tracks=(person(1),),
-        conversation=ConversationState(last_robot_question=NOW - 90),
-        robot=RobotState(last_spoke_end=NOW - 1),  # 質問から 89 秒後に終わった別の発話
+        conversation=ConversationState(
+            last_robot_question=NOW - 10, last_question_spoken_end=NOW - 7 + 0.0
+        ),
+        robot=RobotState(last_spoke_end=NOW + 19),
     )
     assert "follow_up_question" not in decide(w, Utterance("まあいっか")).reasons

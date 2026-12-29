@@ -226,3 +226,57 @@ async def test_world_follows_the_bus() -> None:
     assert old.conversation.user_speaking  # 取り出したスナップショットは変わらない
     assert not world.snapshot().conversation.user_speaking
     await bus.close()
+
+
+# ---------------------------------------------------------------- 質問を話し終えた時刻
+
+
+def _say(turn: str, text: str, ts: float) -> Event:
+    return at(ts, ev.SentenceReceived(turn_id=turn, idx=0, text=text))
+
+
+def test_question_spoken_end_is_the_playback_end_of_that_turn() -> None:
+    s = fold(
+        [
+            _say("t1", "元気？", 10.0),
+            at(11.0, ev.RobotSpeechStarted(turn_id="t1")),
+            at(18.0, ev.RobotSpeechEnded(turn_id="t1")),
+        ]
+    )
+    c = s.conversation
+    assert c.last_robot_question == 10.0 and c.last_question_spoken_end == 18.0
+
+
+def test_playback_of_another_turn_does_not_count() -> None:
+    s = fold(
+        [
+            _say("t1", "元気？", 10.0),
+            at(30.0, ev.RobotSpeechEnded(turn_id="t2")),
+            at(31.0, ev.RobotSpeechEnded(turn_id=None)),
+        ]
+    )
+    assert s.conversation.last_question_spoken_end is None
+
+
+def test_a_statement_after_the_question_in_the_same_turn_detaches_it() -> None:
+    s = fold(
+        [
+            _say("t1", "元気？", 10.0),
+            _say("t1", "私は元気だよ。", 11.0),
+            at(18.0, ev.RobotSpeechEnded(turn_id="t1")),
+        ]
+    )
+    assert s.conversation.question_turn_id is None
+    assert s.conversation.last_question_spoken_end is None
+
+
+def test_a_new_question_resets_the_spoken_end() -> None:
+    s = fold(
+        [
+            _say("t1", "元気？", 10.0),
+            at(18.0, ev.RobotSpeechEnded(turn_id="t1")),
+            _say("t2", "ご飯は？", 40.0),
+        ]
+    )
+    c = s.conversation
+    assert c.last_robot_question == 40.0 and c.last_question_spoken_end is None

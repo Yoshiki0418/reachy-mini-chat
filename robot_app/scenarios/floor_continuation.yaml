@@ -75,6 +75,15 @@ description: 質問の文は 20 秒前に届いたが、再生がいま終わっ
 world:
   people: [{track: 1}]
   robot: {spoke_end_ago: 1}
-  conversation: {robot_question_ago: 20}
+  conversation: {robot_question_ago: 20, question_spoken_ago: 1}
 utterance: {text: "はい", eye_contact_ratio: 0.0}
 expect: {decision: respond, reasons: [follow_up_question]}
+---
+name: unrelated-statement-after-question-does-not-revive-it
+description: 質問は 25 秒前に話し終えた。そのあとの別の発話が 1 秒前に終わっても、質問の窓は戻らない
+world:
+  people: [{track: 1}]
+  robot: {spoke_end_ago: 1}
+  conversation: {robot_question_ago: 40, question_spoken_ago: 25}
+utterance: {text: "まあいっか", eye_contact_ratio: 0.0}
+expect: {decision: backchannel, reasons: [recent_turn], not_reasons: [follow_up_question]}
