@@ -1,0 +1,62 @@
+# 会話の継続
+name: reply-to-robot-question
+description: ロボットが質問した直後の返事（目はそらしている）
+world:
+  people: [{track: 1}]
+  conversation: {robot_question_ago: 4, last_turn_end_ago: 3}
+utterance: {text: "うん、そうだよ", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [follow_up_question]}
+---
+name: reply-after-question-expired
+description: 質問から 40 秒たったあとの発話は、返事とはみなさない
+world:
+  people: [{track: 1}]
+  conversation: {robot_question_ago: 40, last_turn_end_ago: 38}
+utterance: {text: "ふーん", eye_contact_ratio: 0.0}
+expect: {decision: ignore, not_reasons: [follow_up_question, recent_turn]}
+---
+name: short-reply-yes
+description: 質問への「はい」だけの返事も応える（フィラーではない）
+world:
+  people: [{track: 1}]
+  conversation: {robot_question_ago: 3}
+utterance: {text: "はい", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [follow_up_question]}
+---
+name: right-after-robot-turn-with-gaze
+description: ロボットの話が終わった直後、こちらを見たまま続けた
+world:
+  people: [{track: 1, eye_contact_for: 1.5}]
+  conversation: {last_turn_end_ago: 2}
+utterance: {text: "それってどういうこと？", eye_contact_ratio: 0.6}
+expect: {decision: respond, reasons: [recent_turn]}
+---
+name: right-after-robot-turn-aside-remark
+description: ロボットの話の直後だが、目はそらしたまま小声でつぶやいた
+world:
+  people: [{track: 1}]
+  conversation: {last_turn_end_ago: 2}
+utterance: {text: "まあいっか", eye_contact_ratio: 0.0}
+expect: {decision: backchannel, reasons: [recent_turn]}
+---
+name: question-reply-by-other-person-in-crowd
+description: 3 人いるときの質問直後の発話。目は合っていないがフォローアップ
+world:
+  people: [{track: 1}, {track: 2}, {track: 3}]
+  conversation: {robot_question_ago: 5}
+utterance: {text: "僕は大丈夫です", eye_contact_ratio: 0.0}
+expect: {decision: backchannel, reasons: [follow_up_question, crowd]}
+---
+name: robot-speaking-but-user-gazes-and-talks
+description: ロボットが話している最中でも、見つめて話しかけているなら応える（減点はするが負けない）
+world:
+  people: [{track: 1, eye_contact_for: 2.0}]
+  robot: {speaking: true, speaking_for: 2.0}
+utterance: {text: "なるほどね", eye_contact_ratio: 0.7}
+expect: {decision: respond, reasons: [robot_speaking]}
+---
+name: nobody-visible-voice-only
+description: 顔が見えない状態の声（後ろの人など）。名前もなければ黙る
+world: {}
+utterance: {text: "ちょっと休憩しよう", eye_contact_ratio: 0.0}
+expect: {decision: ignore, reasons: [no_face]}

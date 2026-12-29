@@ -1,0 +1,43 @@
+# 名前呼び（それだけで応答する）
+name: name-called-looking-away
+description: 目をそらしていても、名前を呼ばれたら応える
+world:
+  people: [{track: 1}]
+utterance: {text: "リーチ、今何時？", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [name_called]}
+---
+name: name-called-hiragana
+description: STT が「りーち」とひらがなにした
+world:
+  people: [{track: 1}]
+utterance: {text: "りーち こっち来て", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [name_called]}
+---
+name: name-called-latin-case
+description: 「Reachy」と英字の大文字小文字違い
+world:
+  people: [{track: 1}]
+utterance: {text: "Hey Reachy, hello", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [name_called]}
+---
+name: name-called-in-a-crowd-with-peer-talk
+description: 人同士が話している最中でも、名前が呼ばれたら応える
+world:
+  people: [{track: 1}, {track: 2}, {track: 3}]
+utterance: {text: "あ、リーチだ", eye_contact_ratio: 0.0, peer_conversation: true}
+expect: {decision: respond, reasons: [name_called]}
+---
+name: name-called-while-robot-speaking
+description: ロボットが話している最中に名前を呼ばれた（割り込み）
+world:
+  people: [{track: 1}]
+  robot: {speaking: true, speaking_for: 3.0}
+utterance: {text: "リーチ、ちょっと待って", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [name_called]}
+---
+name: name-only-in-filler
+description: 名前を含めばフィラーより優先
+world:
+  people: [{track: 1}]
+utterance: {text: "えーっと、リーチ", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [name_called]}
