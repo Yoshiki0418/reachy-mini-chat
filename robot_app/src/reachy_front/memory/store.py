@@ -309,8 +309,8 @@ class MemoryStore:
             for table in ("face_embeddings", "episodes", "facts", "visits", "persons"):
                 c.execute(f"DELETE FROM {table}")
 
-    def purge_unnamed(self, *, now: float, older_than_s: float) -> list[str]:
-        """名前がなく、最後の来訪（来訪がなければ登録）から ``older_than_s`` 秒を過ぎた人を忘れる。"""
+    def unnamed_older_than(self, *, now: float, older_than_s: float) -> list[str]:
+        """名前がなく、最後の来訪（来訪がなければ登録）から ``older_than_s`` 秒を過ぎた人。"""
         rows = self._conn.execute(
             """
             SELECT p.id FROM persons p
@@ -319,7 +319,11 @@ class MemoryStore:
             """,
             (now - older_than_s,),
         ).fetchall()
-        ids = [r["id"] for r in rows]
+        return [r["id"] for r in rows]
+
+    def purge_unnamed(self, *, now: float, older_than_s: float) -> list[str]:
+        """名前がなく、最後の来訪から ``older_than_s`` 秒を過ぎた人を忘れる。"""
+        ids = self.unnamed_older_than(now=now, older_than_s=older_than_s)
         for pid in ids:
             self.forget_person(pid)
         return ids
