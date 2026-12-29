@@ -21,7 +21,9 @@ SINGLE_VALUED = (
 _KEY = re.compile(rf"^({'|'.join(SINGLE_VALUED)})(?:は|が|:)(.+)$")
 _PUNCT = re.compile(r"[\s。、，．!！?？・~〜…「」『』()（）\"'`]+")
 _STRAY_SEP = re.compile(r"[.,](?!\d)|(?<!\d)[.,]")  # 数字の間の小数点・桁区切りは残す
-_ENDING = re.compile(r"(?:です|ます|だよ|だね|だ|よ|ね)+$")
+_ENDING = re.compile(
+    r"(?:でした|ました|です|ます|だよ|だね)(?:よ|ね)?$"
+)  # 値の末尾の仮名（あやね・あかね）を削らないよう、丁寧語の語尾だけを 1 回
 _NEGATION = re.compile(r"ない|ません|なかった|なく|無い|ぬ$|ず$")
 MIN_CONTAIN = 6  # 包含で同じ話題と見る最小の長さ（短い語での誤判定を避ける）
 

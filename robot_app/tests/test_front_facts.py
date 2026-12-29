@@ -157,3 +157,9 @@ def test_negation_change_is_a_correction_not_a_duplicate():
     assert plan_add("猫を飼っています。", [(1, "猫を飼っている")]) == Plan(
         skip=True
     )  # 否定の違いがなければ従来どおり
+
+
+def test_sentence_endings_do_not_eat_the_value():
+    assert normalize_fact("妹の名前はあやです") != normalize_fact("妹の名前はあやねです")
+    assert plan_add("好きな色はあかね", [(1, "好きな色はあか")]) == Plan(replace_ids=[1])
+    assert normalize_fact("猫が好きですよ") == normalize_fact("猫が好き")
