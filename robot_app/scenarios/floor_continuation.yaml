@@ -69,3 +69,12 @@ world:
   conversation: {last_turn_end_ago: 20}
 utterance: {text: "まあいっか", eye_contact_ratio: 0.0}
 expect: {decision: backchannel, reasons: [recent_turn]}
+---
+name: answer-right-after-long-question-playback
+description: 質問の文は 20 秒前に届いたが、再生がいま終わった。すぐの返事は応える
+world:
+  people: [{track: 1}]
+  robot: {spoke_end_ago: 1}
+  conversation: {robot_question_ago: 20}
+utterance: {text: "はい", eye_contact_ratio: 0.0}
+expect: {decision: respond, reasons: [follow_up_question]}

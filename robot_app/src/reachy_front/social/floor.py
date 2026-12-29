@@ -82,7 +82,13 @@ def decide(
 
     # 会話の継続
     conv = world.conversation
-    if conv.last_robot_question is not None and now - conv.last_robot_question <= f.follow_up_s:
+    asked = conv.last_robot_question
+    if asked is not None:
+        # 質問は文が届いた時刻に記録される。返事を待つのは、その質問を話し終えてから
+        spoke_end = world.robot.last_spoke_end
+        if spoke_end is not None and 0 <= spoke_end - asked <= f.playback_max_s:
+            asked = spoke_end
+    if asked is not None and now - asked <= f.follow_up_s:
         add(3.0, "follow_up_question")
     else:
         # 「ロボットの話が終わった」のは、サーバーの応答が終わった時刻ではなく、再生が終わった時刻

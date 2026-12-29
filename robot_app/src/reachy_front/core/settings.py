@@ -92,6 +92,12 @@ class FloorSettings(_Env):
         ge=0,
         description="ロボットの質問からこの秒数以内は返事とみなす",
     )
+    playback_max_s: float = Field(
+        30.0,
+        alias="FLOOR_PLAYBACK_MAX_S",
+        ge=0,
+        description="質問の文が届いてからこの秒数以内に再生が終われば、その質問の再生の終わりから返事を待つ",
+    )
     recent_turn_s: float = Field(
         8.0,
         alias="FLOOR_RECENT_TURN_S",
