@@ -154,7 +154,9 @@ class MemoryOpHandler:
         wall_clock: Callable[[], float] = time.time,
         tz: tzinfo | None = None,
         on_forgotten: Callable[[str], None] | None = None,
+        max_facts: int = 30,
     ) -> None:
+        self._max_facts = max_facts
         self._store = store
         self._wall = wall_clock
         self._tz = tz
@@ -187,7 +189,9 @@ class MemoryOpHandler:
             fact, reason = validate_fact(value)
             if fact is None:
                 return "rejected", reason
-            if not s.add_fact(op.person_id, fact, now=self._wall(), source=op.op_id):
+            if not s.add_fact(
+                op.person_id, fact, now=self._wall(), source=op.op_id, max_n=self._max_facts
+            ):
                 return "rejected", "duplicate"
         else:  # add_episode
             text, reason = validate_episode(value)
