@@ -38,8 +38,8 @@ def build_context(
     situation = Situation(
         people_count=max(0, people_count),
         local_time=local,
-        others_present=[n for n in (others_present or []) if n][:20],
-        first_visitor_today=len(today) <= 1,
+        others_present=[n[:32] for n in (others_present or []) if n][:20],
+        first_visitor_today=not today,
     )
     if person_id is None or not store.has_person(person_id):
         return TurnContext(person=None, situation=situation)

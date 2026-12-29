@@ -112,3 +112,18 @@ def test_long_text_is_clamped(store):
     store.add_fact("alice", "い" * 300, now=1.0)
     p = ctx(store, "alice").person
     assert p and len(p.name or "") == 32 and len(p.facts[0]) == 200
+
+
+def test_unidentified_after_known_visitor_is_not_first(store):
+    store.add_visit("bob", NOW - 600)
+    assert ctx(store, None).situation.first_visitor_today is False
+    assert ctx(store, "ghost").situation.first_visitor_today is False
+
+
+def test_unidentified_with_no_visits_today_is_first(store):
+    assert ctx(store, None).situation.first_visitor_today is True
+
+
+def test_long_others_names_are_clamped(store):
+    c = ctx(store, None, others_present=["い" * 50])
+    assert c.situation.others_present == ["い" * 32]
