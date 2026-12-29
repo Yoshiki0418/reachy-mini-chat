@@ -149,3 +149,9 @@ def test_numeric_separators_are_kept():
     assert plan_add("毎朝15km走る", [(1, "毎朝1.5km走る")]) == Plan()
     assert normalize_fact("1,000円") != normalize_fact("1000円")
     assert normalize_fact("犬が好き.") == normalize_fact("犬が好き")  # 文の句点は無視
+
+
+def test_negation_change_is_a_correction_not_a_duplicate():
+    assert plan_add("猫を飼っています", [(1, "猫を飼っていません")]) == Plan(replace_ids=[1])
+    assert plan_add("猫を飼っていません", [(1, "猫を飼っています")]) == Plan(replace_ids=[1])
+    assert plan_add("猫を飼っている", [(1, "猫を飼っています")]) == Plan(skip=True)

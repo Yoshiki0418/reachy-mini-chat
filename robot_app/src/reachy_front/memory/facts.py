@@ -22,6 +22,7 @@ _KEY = re.compile(rf"^({'|'.join(SINGLE_VALUED)})(?:は|が|:)(.+)$")
 _PUNCT = re.compile(r"[\s。、，．!！?？・~〜…「」『』()（）\"'`]+")
 _STRAY_SEP = re.compile(r"[.,](?!\d)|(?<!\d)[.,]")  # 数字の間の小数点・桁区切りは残す
 _ENDING = re.compile(r"(?:です|ます|だよ|だね|だ|よ|ね)+$")
+_NEGATION = re.compile(r"ない|ません|なかった|なく|無い|ぬ$|ず$")
 MIN_CONTAIN = 6  # 包含で同じ話題と見る最小の長さ（短い語での誤判定を避ける）
 
 
@@ -49,8 +50,16 @@ def plan_add(new: str, existing: Sequence[tuple[int, str]]) -> Plan:
                 return Plan(skip=True)
             replace.append(fid)
             continue
-        if o == n or (len(n) >= MIN_CONTAIN and n in o):
+        negated = bool(_NEGATION.search(n)) != bool(_NEGATION.search(o))
+        if o == n:
             return Plan(skip=True)
-        if len(o) >= MIN_CONTAIN and o in n:
+        contained = (len(n) >= MIN_CONTAIN and n in o) or (len(o) >= MIN_CONTAIN and o in n)
+        if (
+            contained and negated
+        ):  # 肯定と否定の言い換え: 重複ではなく訂正なので、新しいほうで置き換える
+            replace.append(fid)
+        elif len(n) >= MIN_CONTAIN and n in o:
+            return Plan(skip=True)
+        elif len(o) >= MIN_CONTAIN and o in n:
             replace.append(fid)
     return Plan(replace_ids=replace)
