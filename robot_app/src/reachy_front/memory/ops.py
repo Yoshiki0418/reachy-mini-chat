@@ -100,7 +100,11 @@ def validate_name(value: str) -> tuple[str | None, Reason | None]:
     return name, None
 
 
+_DATE = re.compile(r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}")  # 暦の日付は番号ではない
+
+
 def _has_secret(text: str) -> bool:
+    text = _DATE.sub(" ", unicodedata.normalize("NFKC", text))  # 全角の連絡先も同じに見る
     return any(p.search(text) for p in _SECRETS)
 
 

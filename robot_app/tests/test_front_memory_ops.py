@@ -242,3 +242,20 @@ async def test_contract_ops_applied_and_acked_over_the_link(bus, store):
     }
     assert store.name("p-test") == "さくら" and store.facts("p-test") == ["青が好き"]
     await client.close()
+
+
+@pytest.mark.parametrize(
+    "v", ["連絡先は０９０－１２３４－５６７８", "メールはａｌｉｃｅ＠ｅｘａｍｐｌｅ．ｃｏｍ"]
+)
+def test_full_width_secrets_blocked_in_episodes_and_facts(v):
+    assert validate_episode(v) == (None, "sensitive")
+    assert validate_fact(v) == (None, "sensitive")
+
+
+@pytest.mark.parametrize("v", ["2027-01-15に学会で発表する予定", "２０２７/１/１５に締め切り"])
+def test_calendar_dates_are_not_secrets(v):
+    assert validate_episode(v)[0] and validate_fact(v)[0]
+
+
+def test_date_does_not_hide_a_phone_number():
+    assert validate_fact("2027-01-15 に 090-1234-5678 へ")[1] == "sensitive"
