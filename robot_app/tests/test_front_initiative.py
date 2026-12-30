@@ -202,13 +202,19 @@ async def test_manager_keeps_each_persons_gap(bus, clock):
         person_info=lambda pid: people.get(pid or ""),
         on_intent=intents.append,
     ).attach()
+
+    async def answered() -> None:  # 依頼への応答が終わった（応答待ちの印を外す）
+        bus.publish(ev.TurnEnded(turn_id="t"))
+        await settle(bus)
+
     bus.publish(ev.PersonEntered(track_id=1, person_id="p1"))
     await settle(bus)
+    await answered()
     clock.advance(5.0)
     bus.publish(ev.PersonEntered(track_id=2, person_id="p2"))
     await settle(bus)
+    await answered()
     clock.advance(5.0)  # p1 には 10 秒前、p2 には 5 秒前（間隔は 15 秒）
-    bus.publish(ev.PersonLeft(track_id=1, person_id="p1"))
     bus.publish(ev.PersonEntered(track_id=3, person_id="p1"))  # p1 がすぐ戻ってきた
     await settle(bus)
     assert [(i.kind, i.person_id) for i in intents] == [("greet", "p1"), ("greet", "p2")]
@@ -216,6 +222,22 @@ async def test_manager_keeps_each_persons_gap(bus, clock):
     bus.publish(ev.PersonEntered(track_id=4, person_id="p1"))
     await settle(bus)
     assert [(i.kind, i.person_id) for i in intents][-1] == ("greet", "p1")
+
+
+async def test_a_second_request_waits_for_the_first_response(bus, clock):
+    world = World(WorldState(robot=RobotState(server_connected=True)))
+    world.attach(bus)
+    intents: list[ProactiveIntent] = []
+    people = {"p1": PersonInfo("p1", "regular"), "p2": PersonInfo("p2", "regular")}
+    InitiativeManager(
+        world, bus, person_info=lambda pid: people.get(pid or ""), on_intent=intents.append
+    ).attach()
+    bus.publish(ev.PersonEntered(track_id=1, person_id="p1"))
+    await settle(bus)
+    clock.advance(2.0)  # 最初の依頼の応答はまだ始まっていない
+    bus.publish(ev.PersonEntered(track_id=2, person_id="p2"))
+    await settle(bus)
+    assert [i.person_id for i in intents] == ["p1"]
 
 
 def test_reducer_keeps_last_proactive_time_per_person():
@@ -231,3 +253,21 @@ def test_reducer_keeps_last_proactive_time_per_person():
     assert c.last_proactive == 130.0 and c.last_proactive_person_id is None
     assert c.last_proactive_for("p2") == 130.0  # 名前のない相手への発話は、全員の間隔に数える
     assert WorldState().conversation.last_proactive_for("p1") is None
+
+
+def test_reducer_tracks_the_pending_response_until_the_first_sentence():
+    from reachy_front.world import reduce
+
+    def at(ts: float, e: Event) -> Event:
+        return e.model_copy(update={"ts": ts})
+
+    s = reduce(WorldState(), at(10.0, ev.FloorDecided(utt_id="u1", decision="respond")))
+    assert s.conversation.awaiting_response_since == 10.0 and s.conversation.active_turn_id is None
+    s = reduce(s, at(11.0, ev.SentenceReceived(turn_id="t1", idx=0, text="はい")))
+    assert s.conversation.awaiting_response_since is None and s.conversation.active_turn_id == "t1"
+    s = reduce(WorldState(), at(20.0, ev.FloorDecided(utt_id="u2", decision="ignore")))
+    assert s.conversation.awaiting_response_since is None  # 無視は応答を頼んでいない
+    s = reduce(WorldState(), at(30.0, ev.ProactiveDecided(intent="greet", person_id="p1")))
+    assert s.conversation.awaiting_response_since == 30.0  # 自発発話の依頼も、応答待ち
+    s = reduce(s, at(31.0, ev.TurnEnded(turn_id="t9", cancelled=True)))  # 文が来ないまま終わった
+    assert s.conversation.awaiting_response_since is None

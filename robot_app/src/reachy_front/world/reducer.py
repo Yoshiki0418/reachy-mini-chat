@@ -75,6 +75,7 @@ def reduce(state: WorldState, event: Event) -> WorldState:
                 state,
                 last_decision=event.decision,
                 pending_utt_id=None if pending == event.utt_id else pending,
+                awaiting_response_since=ts if event.decision == "respond" else _KEEP,
             )
         case ev.ProactiveDecided():
             by_person = dict(state.conversation.proactive_at)
@@ -84,6 +85,7 @@ def reduce(state: WorldState, event: Event) -> WorldState:
             return _conv(
                 state,
                 last_proactive=ts,
+                awaiting_response_since=ts,
                 last_proactive_person_id=event.person_id,
                 proactive_at=tuple(by_person.items())[-_MAX_PEOPLE:],
             )
@@ -93,6 +95,7 @@ def reduce(state: WorldState, event: Event) -> WorldState:
             return _conv(
                 state,
                 active_turn_id=event.turn_id,
+                awaiting_response_since=None,
                 last_robot_question=ts if is_question else _KEEP,
                 question_turn_id=(
                     event.turn_id
@@ -103,8 +106,11 @@ def reduce(state: WorldState, event: Event) -> WorldState:
             )
         case ev.TurnEnded():
             if state.conversation.active_turn_id != event.turn_id:
-                return state
-            return _conv(state, active_turn_id=None, last_turn_ended=ts)
+                # 文が 1 つも届かずに終わった（取消・エラー）。生成中の印だけ外す
+                return _conv(state, awaiting_response_since=None)
+            return _conv(
+                state, active_turn_id=None, awaiting_response_since=None, last_turn_ended=ts
+            )
         case ev.RobotSpeechStarted():
             return _robot(state, speaking=True, speaking_turn_id=event.turn_id, speaking_since=ts)
         case ev.RobotSpeechEnded():

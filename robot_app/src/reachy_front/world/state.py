@@ -57,7 +57,9 @@ class ConversationState:
     """話し終えたが、まだ宛先の判定が出ていない発話。"""
     last_decision: Literal["respond", "backchannel", "ignore"] | None = None
     active_turn_id: str | None = None
-    """サーバーが応答を返している最中のターン。"""
+    """サーバーが応答を返している最中のターン（最初の文が届いてから終わるまで）。"""
+    awaiting_response_since: float | None = None
+    """応答を頼んでから、最初の文が届くまで（生成中）。この間も、別の発話で割り込まない。"""
     last_turn_ended: float | None = None
     last_robot_question: float | None = None
     """ロボットが最後に質問した時刻（会話の継続の判定に使う）。"""

@@ -111,3 +111,19 @@ world:
     proactive_ago: {p1: 10}
 trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
 expect: {kind: none, reasons: [min_gap]}
+---
+name: enter-suppressed-while-first-sentence-is-pending
+description: 応答を頼んで 3 秒、まだ最初の文が届いていない。割り込んで応答を取り消さない
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  conversation: {awaiting_response_ago: 3}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [response_pending]}
+---
+name: enter-allowed-when-the-pending-response-never-came
+description: 応答を頼んで 30 秒たっても文が来ない（サーバーの不調）。いつまでも黙り続けない
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  conversation: {awaiting_response_ago: 30}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: greet}

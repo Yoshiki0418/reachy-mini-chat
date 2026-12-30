@@ -41,6 +41,7 @@ _CONV = {
     "last_speech_end_ago",
     "last_proactive_ago",
     "last_proactive_person",
+    "awaiting_response_ago",
     "proactive_ago",
     "doa_deg",
     "active_turn",
@@ -157,6 +158,7 @@ def build_world(data: Mapping[str, Any], where: str) -> WorldState:
             proactive_at=_proactive_at(conv),
             doa_deg=conv.get("doa_deg"),
             active_turn_id="t" if conv.get("active_turn") else None,
+            awaiting_response_since=_ago(NOW, conv.get("awaiting_response_ago")),
             user_speaking=bool(conv.get("user_speaking", False)),
         ),
     )

@@ -94,6 +94,9 @@ def decide(
         return _silent("robot_speaking")
     if conv.active_turn_id is not None:
         return _silent("in_conversation")
+    waiting = conv.awaiting_response_since
+    if waiting is not None and now - waiting < cfg.response_wait_s:
+        return _silent("response_pending")
     if conv.user_speaking:
         return _silent("user_speaking")
     if trigger.peer_conversation:
