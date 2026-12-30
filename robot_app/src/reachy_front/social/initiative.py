@@ -57,6 +57,8 @@ class Trigger:
     """同定できていれば。できていなければ None（名前を尋ねる側の戦略になる）。"""
     peer_conversation: bool = False
     """人同士が話している様子。"""
+    engaged_this_gaze: bool = False
+    """いまの見つめ（同じ追跡・同じ見始め）で、すでに声をかけた。同定の前後や、ほかの人への発話をまたいで有効。"""
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,8 @@ def decide(
         if t.eye_contact_duration(now) < cfg.engage_s:
             return _silent("gaze_too_short")
         since = t.eye_contact_since
+        if trigger.engaged_this_gaze:
+            return _silent("already_engaged_this_gaze")
         if last is not None and since is not None and last >= since:
             return _silent("already_engaged_this_gaze")
     elif trigger.kind == "leave":
@@ -164,6 +168,8 @@ class InitiativeManager:
         self._tracks: dict[int, TrackState] = {}
         self._pending_since: float | None = None
         """自分が依頼を出して、応答がまだ始まっていない印。World に畳み込まれる前に次の依頼を出さないため。"""
+        self._engaged: dict[int, float | None] = {}
+        """追跡 ID → 声をかけた見つめの見始めの時刻（同じ見つめで繰り返さない）。"""
         self._last: dict[str | None, float] = {}
         """自分が最後に出した依頼。World に ProactiveDecided が畳み込まれる前の連続を防ぐ。"""
 
@@ -182,11 +188,16 @@ class InitiativeManager:
             self._fire(snap, "enter", event.track_id, event.person_id)
         elif isinstance(event, (FaceTracked, EyeContactChanged)):
             t = snap.track(event.track_id)
+            if t is not None and not t.eye_contact:
+                self._engaged.pop(
+                    event.track_id, None
+                )  # 目をそらした。次に見たら、また新しい見つめ
             if t is not None and t.status == "present" and t.eye_contact:
                 self._fire(snap, "gaze", event.track_id, t.person_id)
         elif isinstance(event, PersonLeft):
             self._fire(snap, "leave", event.track_id, event.person_id)
             self._tracks.pop(event.track_id, None)
+            self._engaged.pop(event.track_id, None)
 
     def _fire(
         self, snap: WorldState, kind: TriggerKind, track_id: int, person_id: str | None
@@ -210,7 +221,13 @@ class InitiativeManager:
                 snap = replace(
                     snap, conversation=replace(conv, awaiting_response_since=self._pending_since)
                 )
-        trigger = Trigger(kind, track, self._person_info(pid), self._peer())
+        engaged = (
+            kind == "gaze"
+            and track is not None
+            and track_id in self._engaged
+            and self._engaged[track_id] == track.eye_contact_since
+        )
+        trigger = Trigger(kind, track, self._person_info(pid), self._peer(), engaged)
         out = decide(snap, trigger, settings=self._settings)
         if out.kind is not None and out.strategy is not None:
             intent = ProactiveIntent(
@@ -222,6 +239,8 @@ class InitiativeManager:
             )
             self._last[pid] = snap.ts
             self._pending_since = snap.ts
+            if kind == "gaze" and track is not None:
+                self._engaged[track_id] = track.eye_contact_since
             self._bus.publish(ProactiveDecided(intent=out.kind, person_id=pid, reasons=out.reasons))
             if self._on_intent is not None:
                 self._on_intent(intent)

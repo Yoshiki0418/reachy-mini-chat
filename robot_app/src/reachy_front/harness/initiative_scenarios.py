@@ -25,7 +25,7 @@ from ..world.state import WorldState
 from .scenarios import ScenarioError, build_world
 
 _TOP = {"name", "description", "world", "trigger", "expect"}
-_TRIGGER = {"kind", "track", "person", "peer_conversation"}
+_TRIGGER = {"kind", "track", "person", "peer_conversation", "engaged_this_gaze"}
 _PERSON = {"id", "familiarity", "greeted_today"}
 _EXPECT = {"kind", "strategy", "reasons", "not_reasons"}
 _KINDS = ("greet", "engage", "see_off", "none")
@@ -96,7 +96,13 @@ def parse_initiative_scenario(data: Mapping[str, Any], source: str = "") -> Init
     track = world.track(int(track_id)) if track_id is not None else None  # pyright: ignore[reportUnknownArgumentType]
     if track_id is not None and track is None:
         raise ScenarioError(f"{where}: trigger.track {track_id} が world.people にいない")
-    trigger = Trigger(kind, track, person, bool(tr.get("peer_conversation", False)))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    trigger = Trigger(
+        kind,
+        track,
+        person,
+        bool(tr.get("peer_conversation", False)),
+        bool(tr.get("engaged_this_gaze", False)),
+    )  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
 
     ex = data.get("expect")
     if not isinstance(ex, dict):

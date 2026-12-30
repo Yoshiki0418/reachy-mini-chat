@@ -301,3 +301,51 @@ def test_cancelled_previous_turn_does_not_clear_the_replacements_pending_mark():
     assert s.conversation.awaiting_response_since == 5.0  # 新しい依頼の印は残る
     s = reduce(s, at(5.5, ev.SentenceReceived(turn_id="t2", idx=0, text="はい")))
     assert s.conversation.awaiting_response_since is None
+
+
+async def test_one_engagement_per_gaze_even_after_identification_and_other_greetings(bus, clock):
+    world = World(WorldState(robot=RobotState(server_connected=True)))
+    world.attach(bus)
+    intents: list[ProactiveIntent] = []
+    people = {"p1": PersonInfo("p1", "regular"), "p2": PersonInfo("p2", "regular")}
+    InitiativeManager(
+        world,
+        bus,
+        person_info=lambda pid: people.get(pid or ""),
+        on_intent=intents.append,
+        settings=ProactiveSettings(PROACTIVE_ENGAGE_SEC=0.5, PROACTIVE_MIN_GAP=0),  # pyright: ignore[reportCallIssue]
+    ).attach()
+
+    async def answered() -> None:
+        bus.publish(ev.TurnEnded(turn_id="t"))
+        await settle(bus)
+
+    bus.publish(ev.PersonEntered(track_id=1))  # まだ誰かわからない
+    await settle(bus)
+    await answered()
+    intents.clear()
+    clock.advance(1.0)
+    bus.publish(ev.EyeContactChanged(track_id=1, active=True))
+    clock.advance(1.0)
+    face(bus)
+    await settle(bus)
+    await answered()
+    assert [(i.kind, i.person_id) for i in intents] == [("engage", None)]
+    bus.publish(ev.PersonIdentified(track_id=1, person_id="p1", score=0.9))  # 見つめの途中で同定
+    clock.advance(1.0)
+    bus.publish(ev.PersonEntered(track_id=2, person_id="p2"))  # 別の人に挨拶
+    await settle(bus)
+    await answered()
+    for _ in range(5):  # 同じ見つめが続く
+        clock.advance(10.0)
+        face(bus)
+        await settle(bus)
+    assert [(i.kind, i.person_id) for i in intents] == [("engage", None), ("greet", "p2")]
+    bus.publish(ev.EyeContactChanged(track_id=1, active=False))  # 目をそらして…
+    await settle(bus)
+    clock.advance(1.0)
+    bus.publish(ev.EyeContactChanged(track_id=1, active=True))  # また見つめた（新しい見つめ）
+    clock.advance(1.0)
+    face(bus)
+    await settle(bus)
+    assert [(i.kind, i.person_id) for i in intents][-1] == ("engage", "p1")

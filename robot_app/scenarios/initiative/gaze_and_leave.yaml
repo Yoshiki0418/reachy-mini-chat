@@ -92,3 +92,15 @@ world:
   conversation: {last_proactive_ago: 19, last_proactive_person: p2}
 trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
 expect: {kind: engage, not_reasons: [already_engaged_this_gaze]}
+---
+name: gaze-already-engaged-before-identification
+description: 名前のわからないうちに、この見つめで声をかけた。同定のあと、別の人に話しかけたあとでも、同じ見つめでは繰り返さない
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 40}, {track: 2, person: p2}]
+  conversation: {last_proactive_ago: 20, last_proactive_person: p2}
+trigger:
+  kind: gaze
+  track: 1
+  person: {id: p1, familiarity: regular}
+  engaged_this_gaze: true
+expect: {kind: none, reasons: [already_engaged_this_gaze]}
