@@ -56,6 +56,18 @@ class ProactiveSettings(_Env):
     min_gap_s: float = Field(
         15.0, alias="PROACTIVE_MIN_GAP", ge=0, description="自発発話どうしの最小間隔"
     )
+    see_off_min_stay_s: float = Field(
+        60.0,
+        alias="PROACTIVE_SEE_OFF_MIN_STAY",
+        ge=0,
+        description="この秒数以上いた人が帰るときだけ、見送りの一言をかける（通りすがりには言わない）",
+    )
+    response_wait_s: float = Field(
+        10.0,
+        alias="PROACTIVE_RESPONSE_WAIT",
+        ge=0,
+        description="応答を頼んでから最初の文が届くまで、この秒数は割り込まない（届かなければ諦める）",
+    )
     poll_s: float = Field(
         0.5, alias="PROACTIVE_POLL_SEC", gt=0, description="アイコンタクト判定の粒度"
     )

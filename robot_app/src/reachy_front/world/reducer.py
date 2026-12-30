@@ -10,6 +10,7 @@ from ..core.events import Event
 from .state import TrackState, WorldState
 
 _QUESTION_MARKS = ("？", "?")
+_MAX_PEOPLE = 64  # 人ごとの最終発話時刻を持つ人数の上限（古い順に捨てる）
 
 
 def reduce(state: WorldState, event: Event) -> WorldState:
@@ -74,15 +75,27 @@ def reduce(state: WorldState, event: Event) -> WorldState:
                 state,
                 last_decision=event.decision,
                 pending_utt_id=None if pending == event.utt_id else pending,
+                awaiting_response_since=ts if event.decision == "respond" else _KEEP,
             )
         case ev.ProactiveDecided():
-            return _conv(state, last_proactive=ts, last_proactive_person_id=event.person_id)
+            by_person = dict(state.conversation.proactive_at)
+            if event.person_id is not None:
+                by_person.pop(event.person_id, None)
+                by_person[event.person_id] = ts
+            return _conv(
+                state,
+                last_proactive=ts,
+                awaiting_response_since=ts,
+                last_proactive_person_id=event.person_id,
+                proactive_at=tuple(by_person.items())[-_MAX_PEOPLE:],
+            )
         case ev.SentenceReceived():
             is_question = event.text.rstrip().endswith(_QUESTION_MARKS)
             conv = state.conversation
             return _conv(
                 state,
                 active_turn_id=event.turn_id,
+                awaiting_response_since=None,
                 last_robot_question=ts if is_question else _KEEP,
                 question_turn_id=(
                     event.turn_id
@@ -93,8 +106,15 @@ def reduce(state: WorldState, event: Event) -> WorldState:
             )
         case ev.TurnEnded():
             if state.conversation.active_turn_id != event.turn_id:
-                return state
-            return _conv(state, active_turn_id=None, last_turn_ended=ts)
+                # 文が 1 つも届かずに終わった。エラーなら生成中の印を外す。取消は、置き換えた新しい依頼の
+                # 前のターンの取消かもしれないので外さない（外れなくても、時間で諦める）
+                return state if event.cancelled else _conv(state, awaiting_response_since=None)
+            return _conv(
+                state,
+                active_turn_id=None,
+                awaiting_response_since=_KEEP if event.cancelled else None,
+                last_turn_ended=ts,
+            )
         case ev.RobotSpeechStarted():
             return _robot(state, speaking=True, speaking_turn_id=event.turn_id, speaking_since=ts)
         case ev.RobotSpeechEnded():

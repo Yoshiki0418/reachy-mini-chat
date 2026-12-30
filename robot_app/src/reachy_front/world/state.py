@@ -57,7 +57,9 @@ class ConversationState:
     """話し終えたが、まだ宛先の判定が出ていない発話。"""
     last_decision: Literal["respond", "backchannel", "ignore"] | None = None
     active_turn_id: str | None = None
-    """サーバーが応答を返している最中のターン。"""
+    """サーバーが応答を返している最中のターン（最初の文が届いてから終わるまで）。"""
+    awaiting_response_since: float | None = None
+    """応答を頼んでから、最初の文が届くまで（生成中）。この間も、別の発話で割り込まない。"""
     last_turn_ended: float | None = None
     last_robot_question: float | None = None
     """ロボットが最後に質問した時刻（会話の継続の判定に使う）。"""
@@ -67,6 +69,17 @@ class ConversationState:
     """その質問を話し終えた（再生が終わった）時刻。返事を待つ窓は、ここから数える。"""
     last_proactive: float | None = None
     last_proactive_person_id: str | None = None
+    proactive_at: tuple[tuple[str, float], ...] = ()
+    """人ごとの、最後に自発発話した時刻（別の人に話しかけても、この人の間隔は消えない）。"""
+
+    def last_proactive_for(self, person_id: str | None) -> float | None:
+        """その人に最後に自発発話した時刻。名前のない相手への発話は、誰に対してかわからないので全員に数える。"""
+        times = [t for p, t in self.proactive_at if p == person_id]
+        if self.last_proactive is not None and (
+            person_id is None or self.last_proactive_person_id is None
+        ):
+            times.append(self.last_proactive)
+        return max(times) if times else None
 
 
 @dataclass(frozen=True)
