@@ -269,5 +269,35 @@ def test_reducer_tracks_the_pending_response_until_the_first_sentence():
     assert s.conversation.awaiting_response_since is None  # 無視は応答を頼んでいない
     s = reduce(WorldState(), at(30.0, ev.ProactiveDecided(intent="greet", person_id="p1")))
     assert s.conversation.awaiting_response_since == 30.0  # 自発発話の依頼も、応答待ち
-    s = reduce(s, at(31.0, ev.TurnEnded(turn_id="t9", cancelled=True)))  # 文が来ないまま終わった
+    s = reduce(s, at(31.0, ev.TurnEnded(turn_id="t9")))  # 文が来ないまま（エラーで）終わった
+    assert s.conversation.awaiting_response_since is None
+
+
+async def test_two_entries_in_one_loop_iteration_make_only_one_request(bus):
+    world = World(WorldState(robot=RobotState(server_connected=True)))
+    world.attach(bus)
+    intents: list[ProactiveIntent] = []
+    people = {"p1": PersonInfo("p1", "regular"), "p2": PersonInfo("p2", "regular")}
+    InitiativeManager(
+        world, bus, person_info=lambda pid: people.get(pid or ""), on_intent=intents.append
+    ).attach()
+    bus.publish(ev.PersonEntered(track_id=1, person_id="p1"))
+    bus.publish(ev.PersonEntered(track_id=2, person_id="p2"))  # World が畳み込む前に届く
+    await settle(bus)
+    assert [i.person_id for i in intents] == ["p1"]
+
+
+def test_cancelled_previous_turn_does_not_clear_the_replacements_pending_mark():
+    from reachy_front.world import reduce
+
+    def at(ts: float, e: Event) -> Event:
+        return e.model_copy(update={"ts": ts})
+
+    # 前のターン t1 の応答中に、新しい依頼（respond）が出て、t1 が取り消された
+    s = reduce(WorldState(), at(1.0, ev.SentenceReceived(turn_id="t1", idx=0, text="えっと")))
+    s = reduce(s, at(5.0, ev.FloorDecided(utt_id="u2", decision="respond")))
+    assert s.conversation.awaiting_response_since == 5.0
+    s = reduce(s, at(5.1, ev.TurnEnded(turn_id="t1", cancelled=True)))
+    assert s.conversation.awaiting_response_since == 5.0  # 新しい依頼の印は残る
+    s = reduce(s, at(5.5, ev.SentenceReceived(turn_id="t2", idx=0, text="はい")))
     assert s.conversation.awaiting_response_since is None

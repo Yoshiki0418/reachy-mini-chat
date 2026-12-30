@@ -106,10 +106,14 @@ def reduce(state: WorldState, event: Event) -> WorldState:
             )
         case ev.TurnEnded():
             if state.conversation.active_turn_id != event.turn_id:
-                # 文が 1 つも届かずに終わった（取消・エラー）。生成中の印だけ外す
-                return _conv(state, awaiting_response_since=None)
+                # 文が 1 つも届かずに終わった。エラーなら生成中の印を外す。取消は、置き換えた新しい依頼の
+                # 前のターンの取消かもしれないので外さない（外れなくても、時間で諦める）
+                return state if event.cancelled else _conv(state, awaiting_response_since=None)
             return _conv(
-                state, active_turn_id=None, awaiting_response_since=None, last_turn_ended=ts
+                state,
+                active_turn_id=None,
+                awaiting_response_since=_KEEP if event.cancelled else None,
+                last_turn_ended=ts,
             )
         case ev.RobotSpeechStarted():
             return _robot(state, speaking=True, speaking_turn_id=event.turn_id, speaking_since=ts)

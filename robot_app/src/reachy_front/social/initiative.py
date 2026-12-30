@@ -25,6 +25,8 @@ from ..core.events import (
     PersonEntered,
     PersonLeft,
     ProactiveDecided,
+    SentenceReceived,
+    TurnEnded,
 )
 from ..core.settings import ProactiveSettings
 from ..world import TrackState, World, WorldState
@@ -160,6 +162,8 @@ class InitiativeManager:
         self._settings = settings
         self._seq = itertools.count(1)
         self._tracks: dict[int, TrackState] = {}
+        self._pending_since: float | None = None
+        """自分が依頼を出して、応答がまだ始まっていない印。World に畳み込まれる前に次の依頼を出さないため。"""
         self._last: dict[str | None, float] = {}
         """自分が最後に出した依頼。World に ProactiveDecided が畳み込まれる前の連続を防ぐ。"""
 
@@ -168,6 +172,10 @@ class InitiativeManager:
 
     def on_event(self, event: Event) -> None:
         snap = self._world.snapshot()
+        if isinstance(event, SentenceReceived) or (
+            isinstance(event, TurnEnded) and not event.cancelled
+        ):
+            self._pending_since = None
         for t in snap.tracks:
             self._tracks[t.track_id] = t
         if isinstance(event, PersonEntered):
@@ -195,6 +203,13 @@ class InitiativeManager:
             if conv.last_proactive is None or newest_ts > conv.last_proactive:
                 conv = replace(conv, last_proactive=newest_ts, last_proactive_person_id=newest_p)
             snap = replace(snap, conversation=replace(conv, proactive_at=tuple(by_person.items())))
+        if self._pending_since is not None:
+            conv = snap.conversation
+            waiting = conv.awaiting_response_since
+            if waiting is None or self._pending_since > waiting:
+                snap = replace(
+                    snap, conversation=replace(conv, awaiting_response_since=self._pending_since)
+                )
         trigger = Trigger(kind, track, self._person_info(pid), self._peer())
         out = decide(snap, trigger, settings=self._settings)
         if out.kind is not None and out.strategy is not None:
@@ -206,6 +221,7 @@ class InitiativeManager:
                 track_id=track_id,
             )
             self._last[pid] = snap.ts
+            self._pending_since = snap.ts
             self._bus.publish(ProactiveDecided(intent=out.kind, person_id=pid, reasons=out.reasons))
             if self._on_intent is not None:
                 self._on_intent(intent)
