@@ -1,6 +1,6 @@
 """システムプロンプトと、ターンごとの文脈（相手・状況）の描画。
 
-ペルソナと親密度別の挨拶戦略の作り込みは #65、構造化コンテキストの拡充は #64。
+親密度別の挨拶の戦略は :mod:`.strategy`（#65）。構造化コンテキストの拡充は #64。
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 from reachy_protocol.messages import Familiarity, PersonProfile, Situation
 
 from ..responder import TurnRequest
+from .strategy import render_strategy
 
 PERSONA = """あなたは「リーチ」。研究室の入口にいる小型ロボットで、研究室の一員です。
 来た人を覚えていて、来てくれると嬉しい。親しみやすくフランクに日本語で話します。
@@ -109,7 +110,10 @@ def render_context(request: TurnRequest) -> str:
     lines += _render_situation(request.context.situation)
     lines += _render_person(request.context.person)
     if request.strategy:
-        lines.append(f"- 話しかけ方の方針: {request.strategy}")
+        rendered = render_strategy(
+            request.strategy, request.context.situation, request.context.person
+        )
+        lines.append(f"- 話しかけ方の方針: {rendered or request.strategy}")
     if request.overheard:
         lines.append(
             "- 最近まわりで聞こえた会話（あなた宛てではない。自分から話題にしない。"
