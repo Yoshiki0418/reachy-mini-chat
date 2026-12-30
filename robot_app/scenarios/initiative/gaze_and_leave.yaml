@@ -1,0 +1,86 @@
+# 持続アイコンタクト / 見送り
+name: gaze-sustained-engages
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 2.5}]
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: engage, strategy: "engage:regular"}
+---
+name: gaze-unidentified-engages
+world:
+  people: [{track: 1, eye_contact_for: 3.0}]
+trigger: {kind: gaze, track: 1}
+expect: {kind: engage, strategy: "engage:unknown"}
+---
+name: gaze-too-short
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 1.5}]
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [gaze_too_short]}
+---
+name: gaze-exactly-at-threshold
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 2.0}]
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: engage}
+---
+name: gaze-not-looking
+world:
+  people: [{track: 1, person: p1}]
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [not_gazing]}
+---
+name: gaze-only-once-per-stare
+description: この見つめ（2.5 秒前から）の間に、すでに声をかけた。長く見つめ続けても繰り返さない
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 30}]
+  conversation: {last_proactive_ago: 20}
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [already_engaged_this_gaze]}
+---
+name: gaze-suppressed-while-robot-speaking
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 3.0}]
+  robot: {speaking: true, speaking_for: 1}
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [robot_speaking]}
+---
+name: gaze-suppressed-by-min-gap
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 3.0}]
+  conversation: {last_proactive_ago: 4}
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [min_gap]}
+---
+name: gaze-other-person-recently-addressed-is-not-a-gap-for-this-one
+description: 別の人（p2）に 5 秒前に声をかけた。p1 には間隔の制限をかけない
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 3.0}, {track: 2, person: p2}]
+  conversation: {last_proactive_ago: 5, last_proactive_person: p2}
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: engage}
+---
+name: see-off-after-a-long-stay
+world:
+  people: [{track: 1, person: p1, stay_for: 600}]
+trigger: {kind: leave, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: see_off, strategy: "see_off:short"}
+---
+name: see-off-not-for-a-short-stay
+description: 通りすがりに近い短い滞在には、見送りの声をかけない
+world:
+  people: [{track: 1, person: p1, stay_for: 20}]
+trigger: {kind: leave, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [short_stay]}
+---
+name: see-off-not-for-unknown-person
+world:
+  people: [{track: 1, stay_for: 600}]
+trigger: {kind: leave, track: 1}
+expect: {kind: none, reasons: [unknown_person]}
+---
+name: see-off-suppressed-while-robot-speaking
+world:
+  people: [{track: 1, person: p1, stay_for: 600}]
+  robot: {speaking: true, speaking_for: 1}
+trigger: {kind: leave, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [robot_speaking]}

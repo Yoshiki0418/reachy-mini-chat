@@ -1,0 +1,102 @@
+# 入室の挨拶（親密度別の戦略）と抑制
+name: enter-first-time-asks-name
+description: 初めての人が入ってきた。自己紹介して名前を尋ねる
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: first_time}}
+expect: {kind: greet, strategy: "greet:first_time"}
+---
+name: enter-unidentified-person
+description: まだ誰かわからない人。名前を尋ねる側の戦略
+world:
+  people: [{track: 1, stay_for: 1}]
+trigger: {kind: enter, track: 1}
+expect: {kind: greet, strategy: "greet:unknown"}
+---
+name: enter-new
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: new}}
+expect: {kind: greet, strategy: "greet:new"}
+---
+name: enter-daily
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: daily}}
+expect: {kind: greet, strategy: "greet:daily"}
+---
+name: enter-regular
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: greet, strategy: "greet:regular"}
+---
+name: enter-long-absence
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: long_absence}}
+expect: {kind: greet, strategy: "greet:long_absence"}
+---
+name: enter-returning-today-is-short
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: returning_today, greeted_today: true}}
+expect: {kind: greet, strategy: "greet:returning_short"}
+---
+name: enter-already-greeted-today-only-a-short-word
+description: 今日もう挨拶した人の再入室は、親密度にかかわらず短い一言だけ
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: daily, greeted_today: true}}
+expect: {kind: greet, strategy: "greet:returning_short"}
+---
+name: enter-suppressed-while-robot-speaking
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  robot: {speaking: true, speaking_for: 3}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [robot_speaking]}
+---
+name: enter-suppressed-during-conversation
+description: サーバーが応答を返している最中は割り込まない
+world:
+  people: [{track: 1, person: p1, stay_for: 1}, {track: 2, person: p2}]
+  conversation: {active_turn: true}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [in_conversation]}
+---
+name: enter-suppressed-while-someone-is-talking
+world:
+  people: [{track: 1, person: p1, stay_for: 1}, {track: 2}]
+  conversation: {user_speaking: true}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [user_speaking]}
+---
+name: enter-suppressed-during-peer-conversation
+world:
+  people: [{track: 1, person: p1, stay_for: 1}, {track: 2}, {track: 3}]
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}, peer_conversation: true}
+expect: {kind: none, reasons: [peer_conversation]}
+---
+name: enter-suppressed-by-min-gap-same-person
+description: 同じ人に 15 秒以内にもう声をかけた
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  conversation: {last_proactive_ago: 5}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [min_gap]}
+---
+name: enter-allowed-after-min-gap
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  conversation: {last_proactive_ago: 20}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: greet, strategy: "greet:regular"}
+---
+name: enter-suppressed-when-server-is-down
+description: サーバーに繋がっていないときは、フォールバック側に任せて依頼しない
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  robot: {server_connected: false}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [server_down]}

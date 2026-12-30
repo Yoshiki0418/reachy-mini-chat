@@ -32,7 +32,7 @@ DECISIONS = ("respond", "backchannel", "ignore")
 
 _TOP = {"name", "description", "world", "utterance", "expect"}
 _WORLD = {"people", "robot", "conversation"}
-_PERSON = {"track", "person", "eye_contact_for", "x", "width"}
+_PERSON = {"track", "person", "eye_contact_for", "stay_for", "x", "width"}
 _ROBOT = {"speaking", "speaking_for", "spoke_end_ago", "barge_in_ago", "server_connected"}
 _CONV = {
     "robot_question_ago",
@@ -40,8 +40,10 @@ _CONV = {
     "last_turn_end_ago",
     "last_speech_end_ago",
     "last_proactive_ago",
+    "last_proactive_person",
     "doa_deg",
     "active_turn",
+    "user_speaking",
 }
 _UTT = {"text", "duration_s", "eye_contact_ratio", "doa_deg", "speaker_track", "peer_conversation"}
 _EXPECT = {"decision", "reasons", "not_reasons"}
@@ -97,13 +99,7 @@ def _ago(now: float, v: Any) -> float | None:
     return None if v is None else now - float(v)
 
 
-def parse_scenario(data: Mapping[str, Any], source: str = "") -> Scenario:
-    where = source or str(data.get("name", "?"))
-    _check_keys(data, _TOP, where)
-    name = data.get("name")
-    if not isinstance(name, str) or not name:
-        raise ScenarioError(f"{where}: name が必要")
-
+def build_world(data: Mapping[str, Any], where: str) -> WorldState:
     world = _section(data, "world", _WORLD, where)
     people = world.get("people") or []
     if not isinstance(people, list):
@@ -122,7 +118,7 @@ def parse_scenario(data: Mapping[str, Any], source: str = "") -> Scenario:
                 cx=float(p.get("x", 0.5)),  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
                 width_frac=float(p.get("width", 0.3)),  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
                 last_seen=NOW,
-                entered_at=NOW - 60,
+                entered_at=NOW - float(p.get("stay_for", 60)),  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
                 eye_contact=eye is not None,
                 eye_contact_since=_ago(NOW, eye),
             )
@@ -145,10 +141,24 @@ def parse_scenario(data: Mapping[str, Any], source: str = "") -> Scenario:
             last_turn_ended=_ago(NOW, conv.get("last_turn_end_ago")),
             last_speech_ended=_ago(NOW, conv.get("last_speech_end_ago")),
             last_proactive=_ago(NOW, conv.get("last_proactive_ago")),
+            last_proactive_person_id=conv.get("last_proactive_person"),
             doa_deg=conv.get("doa_deg"),
             active_turn_id="t" if conv.get("active_turn") else None,
+            user_speaking=bool(conv.get("user_speaking", False)),
         ),
     )
+
+    return state
+
+
+def parse_scenario(data: Mapping[str, Any], source: str = "") -> Scenario:
+    where = source or str(data.get("name", "?"))
+    _check_keys(data, _TOP, where)
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise ScenarioError(f"{where}: name が必要")
+
+    state = build_world(data, where)
 
     u = _section(data, "utterance", _UTT, where)
     if not isinstance(u.get("text"), str):
