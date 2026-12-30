@@ -72,6 +72,37 @@ class GateSettings(_Env):
     )
 
 
+class FloorSettings(_Env):
+    """宛先判定（FloorManager。設計書 §3.3）の重みとしきい値。迷ったら黙る（しきい値は高め）。"""
+
+    names: str = Field(
+        "リーチ,りーち,レイチ,れいち,reachy",
+        alias="FLOOR_NAMES",
+        description="ロボットの名前（STT の表記ゆれ。カンマ区切り）",
+    )
+    respond_at: float = Field(3.0, alias="FLOOR_RESPOND_AT", description="この点以上で応答する")
+    backchannel_at: float = Field(
+        1.5, alias="FLOOR_BACKCHANNEL_AT", description="この点以上でうなずく（応答まではしない）"
+    )
+    eye_ratio_strong: float = Field(0.6, alias="FLOOR_EYE_RATIO_STRONG", ge=0, le=1)
+    eye_ratio_weak: float = Field(0.3, alias="FLOOR_EYE_RATIO_WEAK", ge=0, le=1)
+    follow_up_s: float = Field(
+        15.0,
+        alias="FLOOR_FOLLOW_UP_S",
+        ge=0,
+        description="ロボットの質問からこの秒数以内は返事とみなす",
+    )
+    recent_turn_s: float = Field(
+        8.0,
+        alias="FLOOR_RECENT_TURN_S",
+        ge=0,
+        description="ロボットの発話の直後は会話の続きとみなす",
+    )
+
+    def name_list(self) -> tuple[str, ...]:
+        return tuple(n.strip().casefold() for n in self.names.split(",") if n.strip())
+
+
 class GazeSettings(_Env):
     """視線の追従（首の制御）。向きは実機で確認した値。"""
 
@@ -178,6 +209,7 @@ class FrontSettings(_Env):
     eye_contact: EyeContactSettings = Field(default_factory=lambda: EyeContactSettings())  # pyright: ignore[reportCallIssue]
     proactive: ProactiveSettings = Field(default_factory=lambda: ProactiveSettings())  # pyright: ignore[reportCallIssue]
     gate: GateSettings = Field(default_factory=lambda: GateSettings())  # pyright: ignore[reportCallIssue]
+    floor: FloorSettings = Field(default_factory=lambda: FloorSettings())  # pyright: ignore[reportCallIssue]
     gaze: GazeSettings = Field(default_factory=lambda: GazeSettings())  # pyright: ignore[reportCallIssue]
     server: ServerLinkSettings = Field(default_factory=lambda: ServerLinkSettings())  # pyright: ignore[reportCallIssue]
     clips: ClipsSettings = Field(default_factory=lambda: ClipsSettings())  # pyright: ignore[reportCallIssue]
@@ -195,6 +227,7 @@ class FrontSettings(_Env):
 __all__ = [
     "ClipsSettings",
     "EyeContactSettings",
+    "FloorSettings",
     "FrontSettings",
     "GateSettings",
     "GazeSettings",

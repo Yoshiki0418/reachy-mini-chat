@@ -1,0 +1,49 @@
+# 1 人だけのとき
+name: single-gazing-talks-to-robot
+description: 1 人がこちらを見て、ずっと目を合わせたまま話しかけた
+world:
+  people: [{track: 1, eye_contact_for: 2.0}]
+utterance: {text: "今日はいい天気だね", eye_contact_ratio: 0.9}
+expect: {decision: respond, reasons: [eye_contact, gazing]}
+---
+name: single-looking-away-monologue
+description: 1 人が目をそらしたまま独り言（疲れた）
+world:
+  people: [{track: 1}]
+utterance: {text: "あー、疲れた", eye_contact_ratio: 0.0}
+expect: {decision: ignore, not_reasons: [eye_contact]}
+---
+name: single-greeting-without-eye-contact
+description: 目は合っていないが挨拶 → 聞いているよ、とうなずく
+world:
+  people: [{track: 1}]
+utterance: {text: "こんにちは", eye_contact_ratio: 0.0}
+expect: {decision: backchannel, reasons: [addressing_words]}
+---
+name: single-partial-eye-contact-statement
+description: ときどき目が合うだけの普通の発話 → 黙る側に倒す
+world:
+  people: [{track: 1}]
+utterance: {text: "この論文、締め切りいつだっけ", eye_contact_ratio: 0.35}
+expect: {decision: backchannel, reasons: [partial_eye_contact]}
+---
+name: single-glance-only
+description: ちらっと見ただけ（継続 0.2 秒）、発話中の視線もわずか
+world:
+  people: [{track: 1, eye_contact_for: 0.2}]
+utterance: {text: "あとでメールしとく", eye_contact_ratio: 0.1}
+expect: {decision: ignore, not_reasons: [gazing, eye_contact]}
+---
+name: single-filler-only
+description: 「えーっと」だけ。内容がない
+world:
+  people: [{track: 1, eye_contact_for: 3.0}]
+utterance: {text: "えーっと", eye_contact_ratio: 1.0}
+expect: {decision: ignore, reasons: [no_content]}
+---
+name: single-empty-transcript
+description: 文字起こしが空（雑音）
+world:
+  people: [{track: 1, eye_contact_for: 3.0}]
+utterance: {text: "  。 ", eye_contact_ratio: 1.0}
+expect: {decision: ignore, reasons: [no_content]}

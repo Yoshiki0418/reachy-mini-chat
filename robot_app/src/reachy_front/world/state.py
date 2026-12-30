@@ -61,6 +61,10 @@ class ConversationState:
     last_turn_ended: float | None = None
     last_robot_question: float | None = None
     """ロボットが最後に質問した時刻（会話の継続の判定に使う）。"""
+    question_turn_id: str | None = None
+    """最後の質問を含むターン（その質問を話し終えるまでの紐づけ用）。"""
+    last_question_spoken_end: float | None = None
+    """その質問を話し終えた（再生が終わった）時刻。返事を待つ窓は、ここから数える。"""
     last_proactive: float | None = None
     last_proactive_person_id: str | None = None
 

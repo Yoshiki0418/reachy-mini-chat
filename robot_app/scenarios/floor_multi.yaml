@@ -1,0 +1,49 @@
+# 複数人 / 人同士の会話
+name: pair-talking-to-each-other
+description: 二人が向き合って話している。ときどきこちらを見るだけ → 黙る
+world:
+  people: [{track: 1}, {track: 2, eye_contact_for: 0.3}]
+utterance: {text: "それでさ、来週の発表どうする？", eye_contact_ratio: 0.3, peer_conversation: true}
+expect: {decision: ignore, reasons: [peer_conversation]}
+---
+name: pair-peer-talk-with-greeting
+description: 人同士の会話の中の「ありがとう」。うなずきにも倒さない
+world:
+  people: [{track: 1}, {track: 2}]
+utterance: {text: "ありがとう、助かった", eye_contact_ratio: 0.0, peer_conversation: true}
+expect: {decision: ignore, reasons: [peer_conversation]}
+---
+name: crowd-one-gazing-speaker
+description: 3 人いて、話者がこちらを見て話しかけた
+world:
+  people: [{track: 1, eye_contact_for: 2.0}, {track: 2}, {track: 3}]
+utterance: {text: "ちょっと聞いてもいい？", eye_contact_ratio: 0.8, speaker_track: 1}
+expect: {decision: respond, reasons: [speaker_gazing, crowd]}
+---
+name: crowd-someone-else-gazes
+description: こちらを見ているのは話者ではない人。話者は別の人に話している
+world:
+  people: [{track: 1, eye_contact_for: 2.0}, {track: 2}, {track: 3}]
+utterance: {text: "昨日のログ見た？", eye_contact_ratio: 0.1, speaker_track: 2}
+expect: {decision: ignore, reasons: [other_gazing], not_reasons: [gazing, speaker_gazing]}
+---
+name: crowd-chatter-no-eye-contact
+description: 3 人が雑談している。誰もこちらを見ていない
+world:
+  people: [{track: 1}, {track: 2}, {track: 3}]
+utterance: {text: "昼どこ行く？", eye_contact_ratio: 0.0}
+expect: {decision: ignore, reasons: [crowd]}
+---
+name: pair-gazing-no-speaker-known
+description: 二人いて、誰かがこちらを見ながら話した（話者は不明）
+world:
+  people: [{track: 1, eye_contact_for: 2.0}, {track: 2}]
+utterance: {text: "これ、どうやって使うの？", eye_contact_ratio: 0.7}
+expect: {decision: respond, reasons: [eye_contact, gazing]}
+---
+name: speaker-left-bystander-gazes
+description: 話者は文字起こしの間に去った。残った人がこちらを見ているだけでは応えない
+world:
+  people: [{track: 2, eye_contact_for: 2.0}]
+utterance: {text: "これ見て", eye_contact_ratio: 0.0, speaker_track: 1}
+expect: {decision: ignore, reasons: [speaker_gone], not_reasons: [gazing]}

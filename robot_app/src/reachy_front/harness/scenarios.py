@@ -36,6 +36,7 @@ _PERSON = {"track", "person", "eye_contact_for", "x", "width"}
 _ROBOT = {"speaking", "speaking_for", "spoke_end_ago", "barge_in_ago", "server_connected"}
 _CONV = {
     "robot_question_ago",
+    "question_spoken_ago",
     "last_turn_end_ago",
     "last_speech_end_ago",
     "last_proactive_ago",
@@ -140,6 +141,7 @@ def parse_scenario(data: Mapping[str, Any], source: str = "") -> Scenario:
         ),
         conversation=ConversationState(
             last_robot_question=_ago(NOW, conv.get("robot_question_ago")),
+            last_question_spoken_end=_ago(NOW, conv.get("question_spoken_ago")),
             last_turn_ended=_ago(NOW, conv.get("last_turn_end_ago")),
             last_speech_ended=_ago(NOW, conv.get("last_speech_end_ago")),
             last_proactive=_ago(NOW, conv.get("last_proactive_ago")),
