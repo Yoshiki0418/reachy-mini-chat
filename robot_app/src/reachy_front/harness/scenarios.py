@@ -41,6 +41,7 @@ _CONV = {
     "last_speech_end_ago",
     "last_proactive_ago",
     "last_proactive_person",
+    "proactive_ago",
     "doa_deg",
     "active_turn",
     "user_speaking",
@@ -99,6 +100,17 @@ def _ago(now: float, v: Any) -> float | None:
     return None if v is None else now - float(v)
 
 
+def _proactive_at(conv: Mapping[str, Any]) -> tuple[tuple[str, float], ...]:
+    """``last_proactive_ago`` と ``last_proactive_person`` から、人ごとの最終発話時刻を作る。"""
+    person = conv.get("last_proactive_person")
+    ago = conv.get("last_proactive_ago")
+    extra = conv.get("proactive_ago") or {}
+    out = {str(k): NOW - float(v) for k, v in extra.items()}
+    if person is not None and ago is not None:
+        out[str(person)] = NOW - float(ago)
+    return tuple(out.items())
+
+
 def build_world(data: Mapping[str, Any], where: str) -> WorldState:
     world = _section(data, "world", _WORLD, where)
     people = world.get("people") or []
@@ -142,6 +154,7 @@ def build_world(data: Mapping[str, Any], where: str) -> WorldState:
             last_speech_ended=_ago(NOW, conv.get("last_speech_end_ago")),
             last_proactive=_ago(NOW, conv.get("last_proactive_ago")),
             last_proactive_person_id=conv.get("last_proactive_person"),
+            proactive_at=_proactive_at(conv),
             doa_deg=conv.get("doa_deg"),
             active_turn_id="t" if conv.get("active_turn") else None,
             user_speaking=bool(conv.get("user_speaking", False)),

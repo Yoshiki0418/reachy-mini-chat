@@ -84,3 +84,11 @@ world:
   robot: {speaking: true, speaking_for: 1}
 trigger: {kind: leave, track: 1, person: {id: p1, familiarity: regular}}
 expect: {kind: none, reasons: [robot_speaking]}
+---
+name: gaze-not-blocked-by-greeting-someone-else
+description: p1 の見つめは 20 秒前から。そのあと（19 秒前）に声をかけたのは p2。p1 にはまだ話しかけていない
+world:
+  people: [{track: 1, person: p1, eye_contact_for: 20}, {track: 2, person: p2}]
+  conversation: {last_proactive_ago: 19, last_proactive_person: p2}
+trigger: {kind: gaze, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: engage, not_reasons: [already_engaged_this_gaze]}

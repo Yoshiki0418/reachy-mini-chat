@@ -10,6 +10,7 @@ from ..core.events import Event
 from .state import TrackState, WorldState
 
 _QUESTION_MARKS = ("？", "?")
+_MAX_PEOPLE = 64  # 人ごとの最終発話時刻を持つ人数の上限（古い順に捨てる）
 
 
 def reduce(state: WorldState, event: Event) -> WorldState:
@@ -76,7 +77,16 @@ def reduce(state: WorldState, event: Event) -> WorldState:
                 pending_utt_id=None if pending == event.utt_id else pending,
             )
         case ev.ProactiveDecided():
-            return _conv(state, last_proactive=ts, last_proactive_person_id=event.person_id)
+            by_person = dict(state.conversation.proactive_at)
+            if event.person_id is not None:
+                by_person.pop(event.person_id, None)
+                by_person[event.person_id] = ts
+            return _conv(
+                state,
+                last_proactive=ts,
+                last_proactive_person_id=event.person_id,
+                proactive_at=tuple(by_person.items())[-_MAX_PEOPLE:],
+            )
         case ev.SentenceReceived():
             is_question = event.text.rstrip().endswith(_QUESTION_MARKS)
             conv = state.conversation

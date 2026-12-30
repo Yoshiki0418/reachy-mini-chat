@@ -100,8 +100,8 @@ def decide(
         return _silent("peer_conversation")
 
     pid = trigger.person.person_id if trigger.person else None
-    within_gap = conv.last_proactive is not None and now - conv.last_proactive < cfg.min_gap_s
-    if within_gap and (pid is None or conv.last_proactive_person_id in (None, pid)):
+    last = conv.last_proactive_for(pid)  # この人（名前がなければ誰でも）に最後に話しかけた時刻
+    if last is not None and now - last < cfg.min_gap_s:
         return _silent("min_gap")
 
     t = trigger.track
@@ -111,7 +111,7 @@ def decide(
         if t.eye_contact_duration(now) < cfg.engage_s:
             return _silent("gaze_too_short")
         since = t.eye_contact_since
-        if conv.last_proactive is not None and since is not None and conv.last_proactive >= since:
+        if last is not None and since is not None and last >= since:
             return _silent("already_engaged_this_gaze")
     elif trigger.kind == "leave":
         if trigger.person is None:
@@ -157,7 +157,7 @@ class InitiativeManager:
         self._settings = settings
         self._seq = itertools.count(1)
         self._tracks: dict[int, TrackState] = {}
-        self._last: tuple[float, str | None] | None = None
+        self._last: dict[str | None, float] = {}
         """自分が最後に出した依頼。World に ProactiveDecided が畳み込まれる前の連続を防ぐ。"""
 
     def attach(self) -> None:
@@ -182,18 +182,16 @@ class InitiativeManager:
     ) -> InitiativeOutcome:
         track = snap.track(track_id) or self._tracks.get(track_id)
         pid = person_id or (track.person_id if track else None)
-        if self._last is not None and (
-            snap.conversation.last_proactive is None
-            or self._last[0] > snap.conversation.last_proactive
-        ):
-            snap = replace(
-                snap,
-                conversation=replace(
-                    snap.conversation,
-                    last_proactive=self._last[0],
-                    last_proactive_person_id=self._last[1],
-                ),
-            )
+        if self._last:
+            by_person = dict(snap.conversation.proactive_at)
+            for p, ts in self._last.items():
+                if p is not None and ts > by_person.get(p, float("-inf")):
+                    by_person[p] = ts
+            newest_p, newest_ts = max(self._last.items(), key=lambda kv: kv[1])
+            conv = snap.conversation
+            if conv.last_proactive is None or newest_ts > conv.last_proactive:
+                conv = replace(conv, last_proactive=newest_ts, last_proactive_person_id=newest_p)
+            snap = replace(snap, conversation=replace(conv, proactive_at=tuple(by_person.items())))
         trigger = Trigger(kind, track, self._person_info(pid), self._peer())
         out = decide(snap, trigger, settings=self._settings)
         if out.kind is not None and out.strategy is not None:
@@ -204,7 +202,7 @@ class InitiativeManager:
                 person_id=pid,
                 track_id=track_id,
             )
-            self._last = (snap.ts, pid)
+            self._last[pid] = snap.ts
             self._bus.publish(ProactiveDecided(intent=out.kind, person_id=pid, reasons=out.reasons))
             if self._on_intent is not None:
                 self._on_intent(intent)

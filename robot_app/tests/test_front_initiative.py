@@ -189,3 +189,45 @@ async def test_passer_by_gets_no_see_off(bus, clock):
     bus.publish(ev.PersonLeft(track_id=1, person_id="p1"))
     await settle(bus)
     assert intents == []
+
+
+async def test_manager_keeps_each_persons_gap(bus, clock):
+    world = World(WorldState(robot=RobotState(server_connected=True)))
+    world.attach(bus)
+    intents: list[ProactiveIntent] = []
+    people = {"p1": PersonInfo("p1", "regular"), "p2": PersonInfo("p2", "regular")}
+    InitiativeManager(
+        world,
+        bus,
+        person_info=lambda pid: people.get(pid or ""),
+        on_intent=intents.append,
+    ).attach()
+    bus.publish(ev.PersonEntered(track_id=1, person_id="p1"))
+    await settle(bus)
+    clock.advance(5.0)
+    bus.publish(ev.PersonEntered(track_id=2, person_id="p2"))
+    await settle(bus)
+    clock.advance(5.0)  # p1 には 10 秒前、p2 には 5 秒前（間隔は 15 秒）
+    bus.publish(ev.PersonLeft(track_id=1, person_id="p1"))
+    bus.publish(ev.PersonEntered(track_id=3, person_id="p1"))  # p1 がすぐ戻ってきた
+    await settle(bus)
+    assert [(i.kind, i.person_id) for i in intents] == [("greet", "p1"), ("greet", "p2")]
+    clock.advance(10.0)  # p1 に最後に話しかけてから 20 秒
+    bus.publish(ev.PersonEntered(track_id=4, person_id="p1"))
+    await settle(bus)
+    assert [(i.kind, i.person_id) for i in intents][-1] == ("greet", "p1")
+
+
+def test_reducer_keeps_last_proactive_time_per_person():
+    from reachy_front.world import reduce
+
+    s = WorldState()
+    for pid, ts in (("p1", 100.0), ("p2", 105.0), ("p1", 120.0), (None, 130.0)):
+        s = reduce(
+            s, ev.ProactiveDecided(intent="greet", person_id=pid).model_copy(update={"ts": ts})
+        )
+    c = s.conversation
+    assert dict(c.proactive_at) == {"p1": 120.0, "p2": 105.0}
+    assert c.last_proactive == 130.0 and c.last_proactive_person_id is None
+    assert c.last_proactive_for("p2") == 130.0  # 名前のない相手への発話は、全員の間隔に数える
+    assert WorldState().conversation.last_proactive_for("p1") is None

@@ -67,6 +67,17 @@ class ConversationState:
     """その質問を話し終えた（再生が終わった）時刻。返事を待つ窓は、ここから数える。"""
     last_proactive: float | None = None
     last_proactive_person_id: str | None = None
+    proactive_at: tuple[tuple[str, float], ...] = ()
+    """人ごとの、最後に自発発話した時刻（別の人に話しかけても、この人の間隔は消えない）。"""
+
+    def last_proactive_for(self, person_id: str | None) -> float | None:
+        """その人に最後に自発発話した時刻。名前のない相手への発話は、誰に対してかわからないので全員に数える。"""
+        times = [t for p, t in self.proactive_at if p == person_id]
+        if self.last_proactive is not None and (
+            person_id is None or self.last_proactive_person_id is None
+        ):
+            times.append(self.last_proactive)
+        return max(times) if times else None
 
 
 @dataclass(frozen=True)

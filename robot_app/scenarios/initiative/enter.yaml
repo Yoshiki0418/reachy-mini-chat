@@ -100,3 +100,14 @@ world:
   robot: {server_connected: false}
 trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
 expect: {kind: none, reasons: [server_down]}
+---
+name: enter-min-gap-survives-greeting-someone-else
+description: p1 に 10 秒前、p2 に 5 秒前に声をかけた。p1 の間隔は、p2 への発話で消えない
+world:
+  people: [{track: 1, person: p1, stay_for: 1}]
+  conversation:
+    last_proactive_ago: 5
+    last_proactive_person: p2
+    proactive_ago: {p1: 10}
+trigger: {kind: enter, track: 1, person: {id: p1, familiarity: regular}}
+expect: {kind: none, reasons: [min_gap]}
