@@ -198,14 +198,22 @@ class ExpressionPlayer:
             self._task = loop.create_task(self._to_neutral())  # 動かさない文。途中の姿勢は戻す
 
     def _spawn_cancel(self) -> None:
-        asyncio.get_running_loop().create_task(self._cancel())
+        """動いている動きを**いま**打ち切る（同じバッチの次の文に取られないよう、その場で外す）。"""
+        task, self._task = self._task, None
+        if task is not None and not task.done():
+            task.cancel()
+            asyncio.get_running_loop().create_task(self._reset_after(task))
 
     async def _cancel(self) -> None:
         task, self._task = self._task, None
         if task is not None and not task.done():
             task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
+            await self._reset_after(task)
+
+    async def _reset_after(self, task: asyncio.Task[None]) -> None:
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await task
+        if self._task is None:  # そのあいだに新しい文が始まっていたら、その動きを邪魔しない
             await self._to_neutral()
 
     async def _run(self, gesture: Gesture) -> None:
@@ -215,6 +223,7 @@ class ExpressionPlayer:
             await self._io.goto_pose(_NEUTRAL, _ZERO, gesture.return_s)
         except Exception:
             log.warning("感情の動きに失敗（会話は続ける）: %s", gesture.name, exc_info=True)
+            await self._to_neutral()  # 途中の姿勢を残さない（これも失敗したら諦める）
 
     async def _to_neutral(self) -> None:
         with contextlib.suppress(Exception):

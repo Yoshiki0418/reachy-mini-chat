@@ -244,3 +244,41 @@ async def test_a_failing_robot_does_not_break_the_player() -> None:
     await bus.drain()
     await asyncio.sleep(0.05)
     await player.close()
+
+
+async def test_barge_in_followed_by_a_new_sentence_in_the_same_batch_keeps_the_new_gesture() -> (
+    None
+):
+    io = _SlowIO()
+    bus, player = await _setup(io)
+    bus.publish(_started(0, "sad"))
+    await bus.drain()
+    await asyncio.sleep(0.03)
+    bus.publish(ev.BargeIn(turn_id="t1"))
+    bus.publish(_started(0, "happy", turn_id="t2"))  # 同じバッチ
+    await bus.drain()
+    await asyncio.sleep(0.01)
+    assert player.playing  # 新しい文の動きは生きている
+    await asyncio.sleep(0.4)
+    heads = [p.head for p in _poses(io)]
+    happy = DEFAULT_GESTURES["happy"].keyframes
+    assert all(k.head in heads for k in happy)  # 最後まで再生された
+    assert heads[-1] == HeadPose()
+    await player.close()
+
+
+async def test_a_failure_midway_returns_to_neutral() -> None:
+    class _FailsOnSecond(FakeRobotIO):
+        async def goto_pose(self, head, antennas=(0.0, 0.0), duration_s=0.3):  # type: ignore[no-untyped-def]
+            n = len(_poses(self))
+            await super().goto_pose(head, antennas, duration_s)
+            if n == 1:
+                raise RuntimeError("一過性のエラー")
+
+    io = _FailsOnSecond()
+    bus, player = await _setup(io)
+    bus.publish(_started(0, "happy"))
+    await bus.drain()
+    await asyncio.sleep(0.05)
+    assert _poses(io)[-1].head == HeadPose()  # 途中で失敗しても、表情を残さない
+    await player.close()
