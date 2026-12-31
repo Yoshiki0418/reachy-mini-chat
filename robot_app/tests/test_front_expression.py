@@ -282,3 +282,25 @@ async def test_a_failure_midway_returns_to_neutral() -> None:
     await asyncio.sleep(0.05)
     assert _poses(io)[-1].head == HeadPose()  # 途中で失敗しても、表情を残さない
     await player.close()
+
+
+async def test_close_waits_for_the_interruption_cleanup() -> None:
+    class _Finishing(_SlowIO):
+        """動かし終えた回数（途中で打ち切られたものは数えない）。"""
+
+        finished: list[HeadPose]
+
+        async def goto_pose(self, head, antennas=(0.0, 0.0), duration_s=0.3):  # type: ignore[no-untyped-def]
+            await super().goto_pose(head, antennas, duration_s)
+            self.finished.append(head)
+
+    io = _Finishing()
+    io.finished = []
+    bus, player = await _setup(io)
+    bus.publish(_started(0, "sad"))
+    await bus.drain()
+    await asyncio.sleep(0.03)
+    bus.publish(ev.BargeIn(turn_id="t1"))
+    await bus.drain()
+    await player.close()  # 後始末（中立へ戻す）が終わってから返る
+    assert io.finished[-1] == HeadPose()

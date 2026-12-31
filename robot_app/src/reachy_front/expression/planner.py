@@ -158,6 +158,7 @@ class ExpressionPlayer:
         self._planner = planner or ExpressionPlanner()
         self._task: asyncio.Task[None] | None = None
         self._turn_id: str | None = None
+        self._cleanups: set[asyncio.Task[None]] = set()
 
     @property
     def playing(self) -> bool:
@@ -168,6 +169,8 @@ class ExpressionPlayer:
 
     async def close(self) -> None:
         await self._cancel()
+        if self._cleanups:  # 割り込みの後始末（中立へ戻す）も、終わるまで待つ
+            await asyncio.gather(*self._cleanups, return_exceptions=True)
 
     def _on_event(self, event: Event) -> None:
         match event:
@@ -202,7 +205,9 @@ class ExpressionPlayer:
         task, self._task = self._task, None
         if task is not None and not task.done():
             task.cancel()
-            asyncio.get_running_loop().create_task(self._reset_after(task))
+            cleanup = asyncio.get_running_loop().create_task(self._reset_after(task))
+            self._cleanups.add(cleanup)
+            cleanup.add_done_callback(self._cleanups.discard)
 
     async def _cancel(self) -> None:
         task, self._task = self._task, None
