@@ -169,3 +169,11 @@ def test_numbered_list_reply_is_spoken_without_markers() -> None:
     done, rest = split_completed("1. りんご\n2. みかん\n3. ぶどう\n")
     spoken = [g.feed(s) for s in [*done, rest] if s.strip()]
     assert spoken == ["りんご", "みかん", "ぶどう"]
+
+
+@pytest.mark.parametrize("text", ["何歳？", "年齢は？", "住所は？", "ご結婚は?", "年収って？"])
+def test_bare_questions_about_sensitive_attributes_are_blocked(text: str) -> None:
+    from reachy_server.agent.guard import violations
+
+    assert violations(text) == ["prying"]
+    assert ReplyGuard().feed(text) is None
