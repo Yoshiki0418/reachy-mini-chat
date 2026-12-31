@@ -131,6 +131,15 @@ class ProactiveDecided(Event):
 # ---- expression ----------------------------------------------------------------------------
 
 
+class SentencePlaybackStarted(Event):
+    """1 文の音声の再生が始まった（再生キューが出す）。感情に合わせた動きの合図（M8）。"""
+
+    type: Literal["sentence_playback_started"] = "sentence_playback_started"
+    turn_id: str
+    idx: int = Field(ge=0)
+    emotion: Emotion = "neutral"
+
+
 class RobotSpeechStarted(Event):
     type: Literal["robot_speech_started"] = "robot_speech_started"
     turn_id: str | None = None
@@ -162,6 +171,7 @@ AnyEvent = Annotated[
     | ServerConnectionChanged
     | FloorDecided
     | ProactiveDecided
+    | SentencePlaybackStarted
     | RobotSpeechStarted
     | RobotSpeechEnded
     | BargeIn,
@@ -196,6 +206,7 @@ __all__ = [
     "ProactiveDecided",
     "RobotSpeechEnded",
     "RobotSpeechStarted",
+    "SentencePlaybackStarted",
     "SentenceReceived",
     "ServerConnectionChanged",
     "SpeechEnded",
