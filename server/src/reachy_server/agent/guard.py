@@ -53,7 +53,8 @@ _REPLACEMENTS = (
     (re.compile(r"[※★☆♪♬♡♥◆◇■□●○▲△▼▽]"), ""),
     (re.compile(r"…+|\.{3,}"), "、"),
 )
-_URL = re.compile(r"https?://\S+")
+# 文の分割（text.py）と同じ範囲: ASCII の URL 文字だけ。続く日本語は消さない
+_URL = re.compile(r"https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]*", re.I)
 _MARKDOWN = re.compile(r"(\*\*|__|`+|^#+\s*|^\s*[-*・]\s+|^\s*\d+[.)]\s+)", re.M)
 _EMOJI = re.compile("[\U0001f300-\U0001faff\U00002600-\U000027bf\U0001f000-\U0001f2ff\ufe0f\u200d]")
 

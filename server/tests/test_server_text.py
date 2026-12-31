@@ -49,3 +49,13 @@ def test_urls_are_not_split():
 
 def test_url_followed_by_a_fullwidth_stop():
     assert split_completed("https://example.com/a。次") == (["https://example.com/a。"], "次")
+
+
+def test_numbered_list_markers_stay_with_their_items() -> None:
+    done, rest = split_completed("1. りんご\n2. みかん\n3. ぶどう")
+    assert done == ["1. りんご", "2. みかん"]
+    assert rest == "3. ぶどう"
+
+
+def test_list_marker_dot_at_chunk_end_waits() -> None:
+    assert split_completed("1.") == ([], "1.")

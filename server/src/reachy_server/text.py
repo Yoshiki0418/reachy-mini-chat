@@ -27,7 +27,19 @@ def _is_end(buffer: str, i: int) -> bool | None:
     prev_digit = i > 0 and buffer[i - 1].isdigit()
     if i + 1 >= len(buffer):
         return None if prev_digit else True  # 数字のあとの「.」は、小数点かもしれない
-    return not (prev_digit and buffer[i + 1].isdigit())
+    nxt = buffer[i + 1]
+    if prev_digit and nxt.isdigit():
+        return False
+    # 「1. りんご」の番号は文の終わりではない
+    return not (prev_digit and nxt in " \t　" and _is_list_marker(buffer, i))
+
+
+def _is_list_marker(buffer: str, i: int) -> bool:
+    """``buffer[i]`` の「.」が、行頭の 1〜2 桁の数字のあとか（番号付きリストの番号）。"""
+    k = i
+    while k > 0 and buffer[k - 1].isdigit():
+        k -= 1
+    return i - k <= 2 and (k == 0 or buffer[k - 1] == "\n")
 
 
 def split_completed(buffer: str) -> tuple[list[str], str]:

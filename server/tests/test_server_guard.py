@@ -153,3 +153,19 @@ def test_url_in_a_streamed_reply_is_removed_as_a_whole():
 
     sentences, rest = split_completed("見て https://example.com/a?b=1 これ。")
     assert rest == "" and [normalize_for_speech(s) for s in sentences] == ["見て これ。"]
+
+
+def test_url_removal_keeps_adjacent_japanese() -> None:
+    from reachy_server.agent.guard import normalize_for_speech
+
+    assert normalize_for_speech("詳しくはhttps://example.comを見てね。") == "詳しくはを見てね。"
+    assert normalize_for_speech("https://example.comを見てね。") == "を見てね。"
+
+
+def test_numbered_list_reply_is_spoken_without_markers() -> None:
+    from reachy_server.text import split_completed
+
+    g = ReplyGuard()
+    done, rest = split_completed("1. りんご\n2. みかん\n3. ぶどう\n")
+    spoken = [g.feed(s) for s in [*done, rest] if s.strip()]
+    assert spoken == ["りんご", "みかん", "ぶどう"]
