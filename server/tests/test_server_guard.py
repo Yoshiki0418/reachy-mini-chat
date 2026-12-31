@@ -177,3 +177,12 @@ def test_bare_questions_about_sensitive_attributes_are_blocked(text: str) -> Non
 
     assert violations(text) == ["prying"]
     assert ReplyGuard().feed(text) is None
+
+
+def test_ellipsis_pauses_do_not_eat_the_sentence_budget() -> None:
+    from reachy_server.text import split_completed
+
+    done, rest = split_completed("うーん...そうだね...今日は晴れで...気温は25℃だよ。")
+    g = ReplyGuard()
+    spoken = [g.feed(s) for s in [*done, rest] if s.strip()]
+    assert spoken == ["うーん、そうだね、今日は晴れで、気温は25度だよ。"]

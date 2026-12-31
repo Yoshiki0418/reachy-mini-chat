@@ -59,3 +59,14 @@ def test_numbered_list_markers_stay_with_their_items() -> None:
 
 def test_list_marker_dot_at_chunk_end_waits() -> None:
     assert split_completed("1.") == ([], "1.")
+
+
+def test_ascii_ellipsis_is_a_pause_not_a_sentence_end() -> None:
+    done, rest = split_completed("うーん...そうだね...今日は晴れで...気温は25℃だよ。")
+    assert done == ["うーん...そうだね...今日は晴れで...気温は25℃だよ。"]
+    assert rest == ""
+
+
+def test_two_dots_at_chunk_end_wait_for_the_third() -> None:
+    assert split_completed("うーん..") == ([], "うーん..")
+    assert split_completed("うーん...") == ([], "うーん...")

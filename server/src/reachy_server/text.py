@@ -19,6 +19,21 @@ def _url_end(buffer: str, i: int) -> int | None:
     return j
 
 
+def _dot_run(buffer: str, i: int) -> tuple[int, int]:
+    """``i`` の「.」から始まる連続が「...」以上ならその終わり。短く終わるなら (0, 0)。
+
+    チャンクの末尾で 2 つ以下なら、続きが来るかもしれないので (0, -1)。
+    """
+    j = i
+    while j < len(buffer) and buffer[j] == ".":
+        j += 1
+    if j - i >= 3:
+        return (i, j)
+    if j >= len(buffer) and i > 0 and buffer[i - 1] != "." and j - i >= 2:
+        return (0, -1)
+    return (0, 0)
+
+
 def _is_end(buffer: str, i: int) -> bool | None:
     """``buffer[i]`` が文の終わりか。まだ決められない（続きが要る）なら None。"""
     ch = buffer[i]
@@ -55,6 +70,11 @@ def split_completed(buffer: str) -> tuple[list[str], str]:
     while i < n:
         if (end := _url_end(buffer, i)) is not None:
             i = end
+            continue
+        if buffer[i] == "." and (run := _dot_run(buffer, i)) != (0, 0):
+            if run[1] < 0:
+                break  # 「..」で終わっている。3 つ目が来るかもしれない
+            i = run[1]  # 「...」は間（ま）であって、文の終わりではない
             continue
         if buffer[i] in SENTENCE_END:
             decided = _is_end(buffer, i)
