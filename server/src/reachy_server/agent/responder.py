@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from typing import Any, cast
 
@@ -16,10 +17,13 @@ from ..providers import LLMProvider
 from ..responder import ReplyEvent, ReplyMotion, ReplySentence, TurnRequest
 from ..text import split_completed
 from .graph import build_agent
+from .guard import ReplyGuard
 from .prompt import render_context, user_message
 from .tools import memory_ctx_var, motion_sink_var, robot_tool_ctx_var
 from .tools.memory import MemoryContext
 from .tools.robot import RobotToolContext
+
+log = logging.getLogger(__name__)
 
 RECURSION_LIMIT = 10
 
@@ -38,8 +42,15 @@ def thread_id(request: TurnRequest) -> str:
 
 class AgentResponder:
     def __init__(
-        self, llm: LLMProvider, checkpointer: BaseCheckpointSaver[Any] | None = None
+        self,
+        llm: LLMProvider,
+        checkpointer: BaseCheckpointSaver[Any] | None = None,
+        *,
+        max_sentences: int = 3,
+        max_chars: int = 240,
     ) -> None:
+        self._max_sentences = max_sentences
+        self._max_chars = max_chars
         self.agent: CompiledStateGraph[Any] = build_agent(
             llm.chat_model(), checkpointer=checkpointer
         )
@@ -61,6 +72,7 @@ class AgentResponder:
                 "recursion_limit": RECURSION_LIMIT,
             }
             inputs = {"messages": [HumanMessage(user_message(request))]}
+            guard = ReplyGuard(self._max_sentences, self._max_chars)
             buffer = ""
             async for item in self.agent.astream(inputs, config, stream_mode="messages"):
                 chunk, meta = cast(tuple[Any, dict[str, Any]], item)
@@ -72,12 +84,19 @@ class AgentResponder:
                 for sentence in sentences:
                     for motion in _drain(sink):
                         yield motion
-                    yield ReplySentence(sentence)
+                    if (spoken := guard.feed(sentence)) is not None:
+                        yield ReplySentence(spoken)
             tail = buffer.strip()
             for motion in _drain(sink):
                 yield motion
-            if tail:
-                yield ReplySentence(tail)
+            if tail and (spoken := guard.feed(tail)) is not None:
+                yield ReplySentence(spoken)
+            if (fallback := guard.finish()) is not None:
+                yield ReplySentence(fallback)
+            if guard.blocked:
+                log.info(
+                    "応答の文を止めた: %s", sorted(set(guard.blocked))
+                )  # 種類だけ（本文は残さない）
         finally:
             saver = self.agent.checkpointer
             if request.context.person is None and isinstance(saver, BaseCheckpointSaver):
