@@ -131,3 +131,25 @@ def test_guard_does_not_keep_the_blocked_text():
     g = ReplyGuard()
     g.feed("彼氏はいるの？")
     assert all(k in ("appearance", "prying", "scolding") for k in g.blocked)
+
+
+def test_a_single_overlong_first_sentence_is_truncated_not_silenced():
+    g = ReplyGuard(max_chars=20)
+    out = g.feed("あいうえおかきくけこ、さしすせそたちつてとなにぬねの。")
+    assert out == "あいうえおかきくけこ。"
+    assert g.finish() is None
+    g2 = ReplyGuard(max_chars=8)
+    assert g2.feed("あいうえおかきくけこさしすせそ。") == "あいうえおかきく。"
+
+
+def test_overlong_later_sentence_is_dropped():
+    g = ReplyGuard(max_chars=20)
+    assert g.feed("短い文だよ。") == "短い文だよ。"
+    assert g.feed("あ" * 30 + "。") is None
+
+
+def test_url_in_a_streamed_reply_is_removed_as_a_whole():
+    from reachy_server.text import split_completed
+
+    sentences, rest = split_completed("見て https://example.com/a?b=1 これ。")
+    assert rest == "" and [normalize_for_speech(s) for s in sentences] == ["見て これ。"]

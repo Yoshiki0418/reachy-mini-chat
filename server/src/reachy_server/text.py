@@ -2,20 +2,55 @@
 
 from __future__ import annotations
 
+import re
+
 SENTENCE_END = "。.!?！？\n"
+_URL_START = re.compile(r"https?://", re.I)
+_URL_CHAR = re.compile(r"[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]")
+
+
+def _url_end(buffer: str, i: int) -> int | None:
+    """``i`` から URL が始まっていれば、その終わり（ASCII の URL 文字が続く間）。なければ None。"""
+    if not _URL_START.match(buffer, i):
+        return None
+    j = i
+    while j < len(buffer) and _URL_CHAR.match(buffer[j]):
+        j += 1
+    return j
+
+
+def _is_end(buffer: str, i: int) -> bool | None:
+    """``buffer[i]`` が文の終わりか。まだ決められない（続きが要る）なら None。"""
+    ch = buffer[i]
+    if ch != ".":
+        return True
+    prev_digit = i > 0 and buffer[i - 1].isdigit()
+    if i + 1 >= len(buffer):
+        return None if prev_digit else True  # 数字のあとの「.」は、小数点かもしれない
+    return not (prev_digit and buffer[i + 1].isdigit())
 
 
 def split_completed(buffer: str) -> tuple[list[str], str]:
     """buffer から区切り文字で終わる完結文を切り出す。戻り値は (完結文のリスト, 未完の残り)。
 
     空白だけの断片は捨てる。区切り文字が連続する場合（「！？」など）は 1 文にまとめる。
+    小数点（``25.5``）と URL の中の ``.`` ``?`` は、文の区切りにしない。
     """
     sentences: list[str] = []
     start = 0
     i = 0
     n = len(buffer)
     while i < n:
+        if (end := _url_end(buffer, i)) is not None:
+            i = end
+            continue
         if buffer[i] in SENTENCE_END:
+            decided = _is_end(buffer, i)
+            if decided is None:
+                break  # 続きを待つ（残りは次のチャンクと合わせて見る）
+            if not decided:
+                i += 1
+                continue
             j = i + 1
             while j < n and buffer[j] in SENTENCE_END and buffer[j] != "\n":
                 j += 1

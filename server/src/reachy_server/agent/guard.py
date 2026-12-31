@@ -81,6 +81,13 @@ def violations(text: str) -> list[str]:
     return out
 
 
+def _truncate(text: str, limit: int) -> str:
+    """``limit`` 文字までに切る。読点（、）があれば、その手前で切って「。」を付ける。"""
+    cut = text[:limit]
+    k = cut.rfind("、")
+    return (cut[:k] if k > 0 else cut).rstrip("、 ") + "。"
+
+
 @dataclass
 class ReplyGuard:
     """1 ターン分の応答を、文ごとに見ていく。``feed`` が文字列を返せば、それを読み上げる。"""
@@ -101,8 +108,12 @@ class ReplyGuard:
         if (kinds := violations(text)) != []:
             self.blocked.extend(kinds)
             return None
-        if self.sentences >= self.max_sentences or self.chars + len(text) > self.max_chars:
-            return None  # 長すぎる分は読み上げない
+        if self.sentences >= self.max_sentences:
+            return None  # 多すぎる分は読み上げない
+        if self.chars + len(text) > self.max_chars:
+            if self.sentences > 0:
+                return None  # 長すぎる分は読み上げない
+            text = _truncate(text, self.max_chars)  # 最初の 1 文が長すぎても、無言にはしない
         self.sentences += 1
         self.chars += len(text)
         return text
