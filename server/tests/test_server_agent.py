@@ -13,6 +13,7 @@ from reachy_protocol.messages import Motion, PersonProfile, Situation, TurnConte
 from reachy_protocol.testing import FakeRobotClient, default_context, run_conversation_scenario
 from reachy_protocol.transport import Transport
 from reachy_server.agent import AgentResponder
+from reachy_server.agent.guard import FALLBACK
 from reachy_server.agent.prompt import ASK_NAME, PERSONA, render_context, time_of_day, user_message
 from reachy_server.agent.responder import thread_id
 from reachy_server.config import ServerSettings
@@ -255,3 +256,23 @@ async def test_unidentified_visitors_do_not_share_history() -> None:
     # ターン限りのスレッドは後片付けされ、メモリに残らない
     saver = responder.agent.checkpointer
     assert [c async for c in saver.alist(None)] == []  # type: ignore[union-attr]
+
+
+# ---------------------------------------------------------------- ガード（#66）
+
+
+async def test_reply_is_guarded_before_it_is_spoken() -> None:
+    [events], _ = await run(
+        FakeLLM(["気温は25℃だよ。最近来てないね。今日も来てくれてありがとう。"]), req()
+    )
+    assert sentences(events) == ["気温は25度だよ。", "今日も来てくれてありがとう。"]
+
+
+async def test_reply_is_capped_at_three_sentences() -> None:
+    [events], _ = await run(FakeLLM(["一つ目。二つ目。三つ目。四つ目。五つ目。"]), req())
+    assert sentences(events) == ["一つ目。", "二つ目。", "三つ目。"]
+
+
+async def test_fully_blocked_reply_falls_back_to_a_neutral_line() -> None:
+    [events], _ = await run(FakeLLM(["最近来てないね。"]), req())
+    assert sentences(events) == [FALLBACK]
