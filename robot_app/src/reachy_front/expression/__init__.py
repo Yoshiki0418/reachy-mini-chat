@@ -3,5 +3,20 @@
 from __future__ import annotations
 
 from .fallback import FallbackConfig, FallbackController
+from .planner import (
+    ExpressionConfig,
+    ExpressionPlanner,
+    ExpressionPlayer,
+    Gesture,
+    Keyframe,
+)
 
-__all__ = ["FallbackConfig", "FallbackController"]
+__all__ = [
+    "ExpressionConfig",
+    "ExpressionPlanner",
+    "ExpressionPlayer",
+    "FallbackConfig",
+    "FallbackController",
+    "Gesture",
+    "Keyframe",
+]

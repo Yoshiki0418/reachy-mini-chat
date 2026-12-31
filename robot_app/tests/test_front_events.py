@@ -23,6 +23,7 @@ SAMPLES: list[Event] = [
     ev.SpeechEnded(utt_id="u1", duration_s=1.2),
     ev.TranscriptReceived(utt_id="u1", text="こんにちは"),
     ev.SentenceReceived(turn_id="t1", idx=0, text="やあ", emotion="happy"),
+    ev.SentencePlaybackStarted(turn_id="t1", idx=0, emotion="happy"),
     ev.AudioChunkReceived(turn_id="t1", seq=0, nbytes=960),
     ev.TurnEnded(turn_id="t1"),
     ev.ServerConnectionChanged(connected=False),
